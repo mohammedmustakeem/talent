@@ -1,0 +1,52 @@
+// Shared shapes for screens, APIs and AI. Do not change without telling the AI side.
+export type UserRole = "employee" | "manager" | "hr" | "admin";
+export type ReadinessStatus = "ready_now" | "not_yet_demonstrated" | "cannot_determine";
+export type RequirementStatus = "met" | "shortfall" | "insufficient_evidence" | "no_opportunity" | "disputed";
+export type ReviewState = "proposed" | "accepted" | "rejected" | "conflict" | "clarification";
+export type Quality = "insufficient" | "limited" | "moderate" | "strong";
+export type ResultState = "provisional" | "approved" | "rejected" | "deferred";
+export type Level = "L1" | "L2" | "L3" | "L4";
+export type Interest = "interested" | "not_now" | "undecided" | null;
+
+export interface User { id: string; tenant_id: string; tenant_name: string; employee_id: string | null; name: string; email: string; role: UserRole }
+export interface Employee { id: string; tenant_id: string; name: string; manager_id: string | null; role_id: string; location: string }
+export interface RoleRow { competency_id: string; title: string; relevance: "critical" | "supporting" | "not_applicable"; expected_level: Level; expected_consistency: 1 | 2 | 3 | 4 }
+export interface Role { id: string; tenant_id: string; title: string; function: string; level: Level; version: number; status: "provisional" | "approved"; rows: RoleRow[] }
+export interface ImportError { row: number; field: string; reason: string }
+export interface ImportResult { total: number; errors: ImportError[]; created: number; updated: number; committed: boolean }
+export type NoteType = "one_to_one" | "monthly" | "quarterly" | "project" | "other";
+export interface NoteInput { id?: string; employee_id: string; date: string; type: NoteType; text: string }
+export interface Conversation { id: string; tenant_id: string; employee_id: string; author_user_id: string; author_role: UserRole; date: string; type: NoteType; text: string; status: "draft" | "submitted" }
+export interface Job { id: string; conversation_id: string; status: "queued" | "running" | "done" | "failed"; error: string | null }
+export interface Evidence {
+  id: string; version: number; event_id: string; possible_same_event_id: string | null; event_date: string;
+  action: string; outcome: string | null; excerpt: string; excerpt_start: number; excerpt_end: number;
+  source: { author_role: UserRole; conversation_id: string };
+  competency_id: string; observed_level: Level | null; direction: "supporting" | "contrary";
+  had_authority: boolean | null; had_opportunity: boolean | null; quality: Quality; rationale: string; review_state: ReviewState;
+}
+export interface Question { id: string; text: string; can_skip: true }
+export interface EvidenceResponse { conversation_id: string; evidence: Evidence[]; questions: Question[] }
+export interface ReviewInput { decision: "accept" | "edit" | "reject" | "conflict" | "clarify"; expected_version: number; changes?: Partial<Pick<Evidence, "action" | "outcome" | "competency_id" | "observed_level" | "direction">>; same_event?: boolean }
+export interface Requirement {
+  competency_id: string; title: string; expected_level: Level; expected_consistency: number; status: RequirementStatus;
+  actual: string | null; remaining_difference: string | null; supporting_evidence_ids: string[]; contrary_evidence_ids: string[]; rule_ids: string[];
+}
+export interface Action { id: string; version: number; text: string; owner: string; sponsor: string; review_date: string; proof: string }
+export interface RoleRef { id: string; version: number; title: string; level: Level }
+export interface Pattern { pattern_id: string; state: "insufficient" | "signal_only" | "supported_candidate" | "needs_review" | "no_opportunity"; explanation: string; support_refs: string[]; counter_refs: string[] }
+export interface Profile {
+  snapshot_id: string; version: number; created_at: string; result_state: ResultState; knowledge_release_id: string; change_reason: string | null;
+  employee: { id: string; name: string }; current_role: RoleRef; target_role: RoleRef; target_role_approved: boolean;
+  // null when the target role is not approved: show "Provisional role, no answer yet"
+  readiness: null | { status: ReadinessStatus; critical_met: number; critical_total: number; prerequisites_met: number; prerequisites_total: number; main_reason: string; already_demonstrated: string[]; what_would_change_this: string };
+  requirements: Requirement[]; evidence: Evidence[]; patterns: Pattern[]; employee_interest: Interest; next_action: Action | null;
+  panel_notes?: string | null; // present for HR only
+}
+export interface Correction { id: string; employee_id: string; competency_id: string; text: string; status: "open" | "accepted" | "rejected"; created_at: string }
+export interface DecisionInput { employee_id: string; snapshot_id: string; expected_version: number; decision: "approve" | "revise" | "reject" | "defer"; reason: string }
+export interface KnowledgeRelease { id: string; status: "staged" | "active" | "previous"; imported: number; rejected: number; errors: string[]; loaded_at: string }
+export interface AiUsage { id: string; at: string; task: string; model: string; input_tokens: number; output_tokens: number; cost_usd: number; latency_ms: number; ok: boolean }
+export interface AuditEvent { id: string; at: string; actor: string; action: string; target: string }
+export interface Home { people: Employee[]; notes_to_review: Conversation[]; roles_to_approve: { id: string; title: string }[]; open_corrections: Correction[]; my_notes: Conversation[] }
+export class ApiError extends Error { constructor(public status: number, message: string) { super(message) } }

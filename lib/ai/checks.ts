@@ -1,0 +1,75 @@
+// Checks everything the AI returns before it is saved. The AI is never trusted about its own sources.
+import type { Evidence, Question } from "../types";
+import { dateOf, findDates } from "./dates";
+import { defaultConfig, type RuleConfig } from "./config";
+
+export type CheckedItem = Omit<Evidence, "id" | "version" | "event_id" | "possible_same_event_id" | "source">;
+export interface CheckResult { ok: boolean; items: CheckedItem[]; rejected: { reason: string; item: unknown }[]; questions: Pick<Question, "text" | "can_skip">[] }
+
+const QUALITY = ["insufficient", "limited", "moderate", "strong"];
+/** The AI says who acted. Code turns that into a level, using the meaning of L1 to L4 in FRS FR-08. */
+export const SCOPES = { person_alone: "L1", own_team: "L2", other_leaders: "L3", several_teams: "L3", whole_enterprise: "L4", unclear: null } as const;
+/** One behaviour the AI may recognise. Its ID already fixes the competency and the direction. */
+export interface Behaviour { id: string; competency_id: string; direction: Evidence["direction"]; text: string }
+const text = (x: unknown): x is string => typeof x === "string" && x.trim().length > 0;
+const flag = (x: unknown): boolean | null => (typeof x === "boolean" ? x : null);
+
+const plain = (c: string) => (/\s/.test(c) ? " " : "\u2018\u2019\u02bc".includes(c) ? "'" : "\u201c\u201d".includes(c) ? '"' : "\u2010\u2011\u2012\u2013\u2014".includes(c) ? "-" : c);
+/** Finds the words in the note. Only spacing, quote marks and dashes may differ; the result always points at the original text. */
+export function locate(note: string, part: string): { start: number; end: number } | null {
+  const exact = note.indexOf(part); if (exact >= 0) return { start: exact, end: exact + part.length };
+  const flat = (s: string) => { let out = ""; const at: number[] = []; for (let i = 0; i < s.length; i++) { const c = plain(s[i]); if (c === " " && out.endsWith(" ")) continue; out += c; at.push(i) } return { out, at } };
+  const n = flat(note), p = flat(part.trim()).out, i = p ? n.out.indexOf(p) : -1;
+  return i < 0 ? null : { start: n.at[i], end: n.at[i + p.length - 1] + 1 };
+}
+
+/** ok:false means the reply was not usable at all: retry once, then mark the job as failed and keep the note. */
+export function checkExtraction(note: { text: string; date: string }, reply: unknown, behaviours: Behaviour[], cfg: RuleConfig = defaultConfig, leaders: string[] = []): CheckResult {
+  const out: CheckResult = { ok: false, items: [], rejected: [], questions: [] };
+  const r = reply as { evidence?: unknown; questions?: unknown } | null;
+  if (!r || typeof r !== "object" || !Array.isArray(r.evidence)) return out;
+  out.ok = true;
+  const seen = new Set<string>(), dates = findDates(note.text, note.date);
+  for (const item of r.evidence) {
+    const no = (reason: string) => { out.rejected.push({ reason, item }) };
+    if (!item || typeof item !== "object") { no("Not an object"); continue }
+    const x = item as Record<string, unknown>;
+    if (x.kind === "opinion") { no("Opinion, not an observed event"); continue }
+    if (!text(x.excerpt)) { no("No source sentence"); continue }
+    const at = locate(note.text, x.excerpt); // positions come from our own search, never from the AI
+    if (!at) { no("Source sentence is not in the note"); continue }
+    const b = behaviours.find(y => y.id === x.behaviour); if (!b) { no("Unknown behaviour"); continue }
+    if (!text(x.action) || !text(x.rationale)) { no("Action or reason is missing"); continue }
+    if (!text(x.scope) || !Object.hasOwn(SCOPES, x.scope)) { no("Unknown scope"); continue }
+    if (!QUALITY.includes(x.quality as string)) { no("Unknown evidence quality"); continue }
+    // "The person did it alone" cannot be right when the AI itself says that a leader acted on it.
+    const byLeaders = b.direction === "supporting" && x.scope === "person_alone" && text(x.who_acted) && (/\b(managers?|(team )?leads?|team leaders?|supervisors?)\b/i.test(x.who_acted) || leaders.some(n => (x.who_acted as string).toLowerCase().split(/[^\p{L}\p{M}]+/u).includes(n.toLowerCase())));
+    const when = dateOf(dates, at.start, at.end, text(x.date_words) ? locate(note.text, x.date_words) : null);
+    if (when && when.date > note.date) { no("Event is dated after the note"); continue }
+    const key = [at.start, at.end, b.id, when?.date].join("|"); if (seen.has(key)) { no("Duplicate item"); continue }
+    seen.add(key);
+    const remark = !when ? " (The note does not give a date. Please confirm it.)" : when.sure ? "" : " (Date taken from the rest of the note.)";
+    out.items.push({
+      event_date: when?.date ?? note.date, action: x.action, outcome: text(x.outcome) ? x.outcome : null, excerpt: note.text.slice(at.start, at.end), excerpt_start: at.start, excerpt_end: at.end,
+      competency_id: b.competency_id, observed_level: SCOPES[byLeaders ? "other_leaders" : (x.scope as keyof typeof SCOPES)], direction: b.direction, had_authority: flag(x.had_authority), had_opportunity: flag(x.had_opportunity),
+      quality: x.quality as Evidence["quality"], rationale: x.rationale + remark, review_state: when ? "proposed" : "clarification",
+    });
+  }
+  // The same words read both as a strength and as a gap: a person must decide.
+  for (const i of out.items) if (out.items.some(o => o.direction !== i.direction && o.excerpt_start < i.excerpt_end && o.excerpt_end > i.excerpt_start)) { i.review_state = "clarification"; i.rationale += " (The AI read these words both as a strength and as a gap. Please check.)" }
+  const dated = out.items.every(i => !i.rationale.includes("does not give a date"));
+  if (Array.isArray(r.questions) && out.items.length) out.questions = r.questions.filter(text).filter(q => !/\byear\b|\b20\d\d\b/i.test(q) && !(dated && /\b(what|which|exact) dates?\b|^when\b/i.test(q))).slice(0, cfg.max_questions).map(q => ({ text: q, can_skip: true }));
+  return out;
+}
+
+const words = (s: string) => new Set(s.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []);
+/** Suggests an existing event that may be the same one. A person must confirm it. Pass evidence for the same employee only. */
+export function suggestSameEvent(item: Pick<Evidence, "event_date" | "action" | "excerpt">, existing: Evidence[], cfg: RuleConfig = defaultConfig): string | null {
+  const a = words(`${item.action} ${item.excerpt}`); let best: { id: string; score: number } | null = null;
+  for (const e of existing) {
+    if (e.review_state === "rejected" || Math.abs(Date.parse(e.event_date) - Date.parse(item.event_date)) / 864e5 > cfg.same_event_days) continue;
+    const b = words(`${e.action} ${e.excerpt}`), score = [...a].filter(w => b.has(w)).length / Math.max(1, Math.min(a.size, b.size));
+    if (score >= cfg.same_event_overlap && (!best || score > best.score)) best = { id: e.event_id, score };
+  }
+  return best?.id ?? null;
+}
