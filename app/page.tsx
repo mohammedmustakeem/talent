@@ -163,7 +163,7 @@ function HomeContent({ user }: { user: User }) {
 
   if (user.role === "employee") {
     const readinessHref = user.employee_id
-      ? `/people/${user.employee_id}`
+      ? `/employees/${user.employee_id}/readiness`
       : "/readiness";
 
     return (
@@ -332,7 +332,7 @@ function HomeContent({ user }: { user: User }) {
                         </p>
                       </div>
                       <Link
-                        href={`/people/${person.id}`}
+                        href={`/employees/${person.id}/readiness`}
                         className="shrink-0 text-sm font-medium text-[#0B4FCD] hover:underline"
                       >
                         Inspect
@@ -518,7 +518,7 @@ function HomeContent({ user }: { user: User }) {
                       </td>
                       <td className="px-5 py-3.5 text-right">
                         <Link
-                          href={`/people/${person.id}`}
+                          href={`/employees/${person.id}/readiness`}
                           className="font-medium text-[#0B4FCD] hover:underline"
                         >
                           Inspect
