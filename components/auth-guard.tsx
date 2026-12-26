@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, Layers, LogOut, Menu } from "lucide-react";
+import { Building2, CircleUserRound, Layers, LogOut, Menu } from "lucide-react";
 import { api } from "@/lib/api";
 import type { User } from "@/lib/types";
 import { Sidebar } from "@/components/sidebar";
@@ -78,40 +78,49 @@ export function AuthGuard({ children }: AuthGuardProps) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 border-b border-slate-200 bg-white">
-          <div className="flex min-h-16 flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6">
-            <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex min-h-20 flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+            <div className="flex min-w-0 items-center gap-3">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
                 aria-label="Open menu"
-                className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 hover:text-slate-900 md:hidden"
+                className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 hover:text-slate-900 md:hidden"
               >
-                <Menu className="h-5 w-5" />
+                <Menu className="h-6 w-6" />
               </button>
-              <div className="flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">
-                <Building2 className="h-3.5 w-3.5 shrink-0 text-[#0B4FCD]" />
+              <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-sm font-medium text-slate-700">
+                <Building2 className="h-4 w-4 shrink-0 text-[#0B4FCD]" />
                 <span className="max-w-[160px] truncate sm:max-w-none">
                   {user.tenant_name}
                 </span>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 sm:gap-3">
-              <div className="text-right">
-                <p className="text-sm font-medium leading-tight text-slate-900">
-                  {user.name}
-                </p>
-                <p className="text-xs capitalize text-slate-500">{user.role}</p>
+            <div className="flex items-center gap-3 sm:gap-4">
+              <div className="flex items-center gap-2.5">
+                <div
+                  aria-hidden="true"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#EEF4FF] text-[#0B4FCD]"
+                >
+                  <CircleUserRound className="h-5 w-5" />
+                </div>
+                <div className="text-left">
+                  <p className="text-sm font-semibold leading-tight text-slate-900">
+                    {user.name}
+                  </p>
+                  <p className="text-xs capitalize text-slate-500">
+                    {user.role}
+                  </p>
+                </div>
               </div>
               <Button
                 type="button"
-                variant="outline"
-                size="sm"
+                size="default"
                 onClick={handleLogout}
                 disabled={loggingOut}
-                className="gap-1.5 border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                className="gap-2 bg-red-600 px-3.5 text-sm font-medium text-white shadow-xs hover:bg-red-700"
               >
-                <LogOut className="h-3.5 w-3.5" />
+                <LogOut className="h-4 w-4" />
                 <span>{loggingOut ? "Logging out..." : "Logout"}</span>
               </Button>
             </div>

@@ -72,7 +72,7 @@ function SidebarNav({
             href={item.href}
             onClick={onNavigate}
             className={cn(
-              "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+              "flex items-center gap-3 rounded-lg px-3.5 py-3 text-sm font-medium transition-colors",
               isActive
                 ? "bg-[#EEF4FF] text-[#0B4FCD]"
                 : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
@@ -80,7 +80,7 @@ function SidebarNav({
           >
             <Icon
               className={cn(
-                "h-4 w-4 shrink-0",
+                "h-5 w-5 shrink-0",
                 isActive ? "text-[#0B4FCD]" : "text-slate-400"
               )}
             />
@@ -104,12 +104,12 @@ export function Sidebar({ user, mobileOpen, onCloseMobile }: SidebarProps) {
 
   return (
     <>
-      <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-200 bg-white md:flex">
-        <div className="flex h-16 items-center gap-2.5 border-b border-slate-200 px-5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#0B4FCD] text-white shadow-xs">
-            <Layers className="h-4 w-4" />
+      <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white md:flex">
+        <div className="flex h-20 items-center gap-3 border-b border-slate-200 px-5">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0B4FCD] text-white shadow-xs">
+            <Layers className="h-6 w-6" />
           </div>
-          <span className="text-base font-semibold tracking-tight text-slate-900">
+          <span className="text-2xl font-bold tracking-tight text-slate-900">
             TalentOS
           </span>
         </div>
@@ -123,13 +123,13 @@ export function Sidebar({ user, mobileOpen, onCloseMobile }: SidebarProps) {
             onClick={onCloseMobile}
             aria-hidden="true"
           />
-          <aside className="relative z-50 flex w-64 max-w-[80vw] flex-col border-r border-slate-200 bg-white shadow-xl">
-            <div className="flex h-16 items-center justify-between border-b border-slate-200 px-4">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#0B4FCD] text-white shadow-xs">
-                  <Layers className="h-4 w-4" />
+          <aside className="relative z-50 flex w-68 max-w-[82vw] flex-col border-r border-slate-200 bg-white shadow-xl">
+            <div className="flex h-20 items-center justify-between border-b border-slate-200 px-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0B4FCD] text-white shadow-xs">
+                  <Layers className="h-5 w-5" />
                 </div>
-                <span className="text-base font-semibold tracking-tight text-slate-900">
+                <span className="text-xl font-bold tracking-tight text-slate-900">
                   TalentOS
                 </span>
               </div>

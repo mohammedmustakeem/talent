@@ -61,11 +61,11 @@ export default function LoginPage() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-[#F7F9FC] px-4 py-8 sm:px-6 sm:py-12">
       <div className="flex w-full max-w-[440px] flex-col items-center">
-        <div className="mb-7 flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0B4FCD] text-white shadow-xs">
-            <Layers className="h-5 w-5" />
+        <div className="mb-7 flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#0B4FCD] text-white shadow-xs">
+            <Layers className="h-6 w-6" />
           </div>
-          <span className="text-xl font-semibold tracking-tight text-slate-900">
+          <span className="text-2xl font-bold tracking-tight text-slate-900">
             TalentOS
           </span>
         </div>
