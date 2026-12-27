@@ -7,6 +7,7 @@ import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
+  Printer,
   RefreshCw,
   Sparkles,
 } from "lucide-react";
@@ -269,28 +270,37 @@ function ReadinessView({ user }: { user: User }) {
             </p>
           </div>
 
-          <div className="flex flex-col gap-1.5 sm:min-w-[280px]">
-            <Label
-              htmlFor="target-role-select"
-              className="text-xs font-medium uppercase tracking-wide text-slate-500"
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <div className="flex flex-col gap-1.5 sm:min-w-[280px]">
+              <Label
+                htmlFor="target-role-select"
+                className="text-xs font-medium uppercase tracking-wide text-slate-500"
+              >
+                Target role
+              </Label>
+              <select
+                id="target-role-select"
+                aria-label="Target role"
+                value={selectedRoleId}
+                disabled={switchingRole}
+                onChange={(e) => handleRoleChange(e.target.value)}
+                className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-900 focus:border-[#0B4FCD] focus:outline-none focus:ring-2 focus:ring-[#0B4FCD]/20"
+              >
+                {roles.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.title} ({r.level})
+                    {r.status === "provisional" ? " — Provisional" : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <Link
+              href={`/employees/${employeeId}/export?role=${selectedRoleId}`}
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
-              Target role
-            </Label>
-            <select
-              id="target-role-select"
-              aria-label="Target role"
-              value={selectedRoleId}
-              disabled={switchingRole}
-              onChange={(e) => handleRoleChange(e.target.value)}
-              className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-900 focus:border-[#0B4FCD] focus:outline-none focus:ring-2 focus:ring-[#0B4FCD]/20"
-            >
-              {roles.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.title} ({r.level})
-                  {r.status === "provisional" ? " — Provisional" : ""}
-                </option>
-              ))}
-            </select>
+              <Printer className="h-4 w-4" />
+              <span>Export PDF</span>
+            </Link>
           </div>
         </div>
 

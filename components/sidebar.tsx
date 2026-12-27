@@ -104,7 +104,7 @@ export function Sidebar({ user, mobileOpen, onCloseMobile }: SidebarProps) {
 
   return (
     <>
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white md:flex">
+      <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white md:flex print:hidden">
         <div className="flex h-20 items-center gap-3 border-b border-slate-200 px-5">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0B4FCD] text-white shadow-xs">
             <Layers className="h-6 w-6" />

@@ -69,7 +69,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
   }
 
   return (
-    <div className="flex min-h-screen bg-[#F7F9FC] text-slate-900">
+    <div className="flex min-h-screen bg-[#F7F9FC] text-slate-900 print:bg-white">
       <Sidebar
         user={user}
         mobileOpen={mobileMenuOpen}
@@ -77,7 +77,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 border-b border-slate-200 bg-white">
+        <header className="sticky top-0 z-20 border-b border-slate-200 bg-white print:hidden">
           <div className="flex min-h-20 flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
             <div className="flex min-w-0 items-center gap-3">
               <button
@@ -127,7 +127,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8 print:max-w-none print:p-0">
           {children(user)}
         </main>
       </div>
