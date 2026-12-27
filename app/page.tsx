@@ -383,7 +383,7 @@ function HomeContent({ user }: { user: User }) {
                       </p>
                     </div>
                     <Link
-                      href={`/notes/${note.id}`}
+                      href={`/notes/${note.id}/review`}
                       className="shrink-0 text-sm font-medium text-[#0B4FCD] hover:underline"
                     >
                       Review
@@ -680,7 +680,7 @@ function HomeContent({ user }: { user: User }) {
                       </p>
                     </div>
                     <Link
-                      href={`/notes/${note.id}`}
+                      href={`/notes/${note.id}/review`}
                       className="shrink-0 text-sm font-medium text-[#0B4FCD] hover:underline"
                     >
                       Review
