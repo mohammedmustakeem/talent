@@ -251,7 +251,11 @@ function HomeContent({ user }: { user: User }) {
                     </p>
                   </div>
                   <Link
-                    href={`/notes/${note.id}`}
+                    href={
+                      note.status === "draft"
+                        ? `/notes/new?id=${note.id}`
+                        : `/notes/${note.id}/review`
+                    }
                     className="shrink-0 text-sm font-medium text-[#0B4FCD] hover:underline"
                   >
                     Open
