@@ -16,7 +16,9 @@ export function checkKnowledge(file: KnowledgeFile) {
     const d = r?.data, name = `${r?.kind} ${r?.id}`, why: string[] = [];
     if (!r || !KINDS.includes(r.kind)) why.push("unknown kind"); if (!r?.id) why.push("no ID"); if (!d || typeof d !== "object") why.push("no data");
     if (seen.has(name)) why.push("duplicate ID"); seen.add(name);
-    if (d && r.kind === "competency" && !d.title) why.push("no title");
+    const wants: Record<string, string[]> = { competency: ["title", "shows", "against"], anchor: ["shows", "against"], functional_skill: ["function", "title"], nudge: ["question"], development: ["stretch", "proof"], potential: ["dimension", "title"], pattern: ["explanation"], rule: ["title"] };
+    if (d) for (const f of wants[r.kind] ?? []) if (typeof d[f] !== "string" || !(d[f] as string).trim()) why.push(`${f} is empty`);
+    if (d && r.kind === "nudge" && !competencies.has(String(d.competency_id))) why.push(`competency ${d.competency_id} does not exist`);
     if (d && ["anchor", "development"].includes(r.kind)) { if (!competencies.has(String(d.competency_id))) why.push(`competency ${d.competency_id} does not exist`); if (!["L1", "L2", "L3", "L4"].includes(String(d.level))) why.push(`level ${d.level} does not exist`) }
     if (d && r.kind === "pattern") {
       const s = d.signals, c = d.counter_signals;
@@ -28,6 +30,8 @@ export function checkKnowledge(file: KnowledgeFile) {
   }
   const count = (k: string) => file.records.filter(r => r?.kind === k).length;
   for (const k of new Set([...Object.keys(file.counts), ...KINDS])) if (count(k) !== (file.counts[k] ?? 0)) errors.push(`${k}: the manifest says ${file.counts[k] ?? 0}, the file has ${count(k)}`);
+  const have = new Set(file.records.filter(r => r?.kind === "anchor").map(r => `${r.data?.competency_id}-${r.data?.level}`)); // no silent gap: name every missing standard
+  for (const c of competencies) { const gap = ["L1", "L2", "L3", "L4"].filter(l => !have.has(`${c}-${l}`)); if (gap.length) warnings.push(`competency ${c} has no anchor for ${gap.join(", ")}`) }
   for (const [k, n] of Object.entries(FRS_COUNTS)) if (count(k) !== n) warnings.push(`${k}: the FRS expects ${n}, the file has ${count(k)}`);
   return { accepted, rejected: errors.length, errors, warnings };
 }
@@ -44,10 +48,17 @@ export async function importRelease(admin: SupabaseClient, file: KnowledgeFile) 
   ok(await admin.from("knowledge_releases").update({ imported: check.accepted.length, rejected: check.rejected, errors: check.errors }).eq("id", file.release_id));
   return check;
 }
-/** Rules and patterns of the active release. */
-export async function activeKnowledge(admin: SupabaseClient): Promise<{ config: RuleConfig; patterns: PatternDef[] }> {
+export interface Knowledge { config: RuleConfig; patterns: PatternDef[]; competencies: Map<string, { title: string; shows: string; against: string }>; anchors: Map<string, string>; nudges: Map<string, string>; development: Map<string, { stretch: string; proof: string }> }
+/** Everything the assessment uses from the active release. Anchors and development are found by "competency-level", for example E07-L3. */
+export async function activeKnowledge(admin: SupabaseClient): Promise<Knowledge> {
   const rel = ok(await admin.from("knowledge_releases").select("id").eq("status", "active").maybeSingle()) as { id: string } | null;
   if (!rel) throw new Error("No knowledge release is active");
-  const rows = ok(await admin.from("knowledge_records").select("kind, id, data").eq("release_id", rel.id).in("kind", ["config", "pattern"])) as KnowledgeRecord[];
-  return { config: { ...defaultConfig, ...Object.assign({}, ...rows.filter(r => r.kind === "config").map(r => r.data)), release_id: rel.id }, patterns: rows.filter(r => r.kind === "pattern").map(r => ({ ...r.data, pattern_id: r.id }) as unknown as PatternDef) };
+  const rows: KnowledgeRecord[] = [];
+  for (let from = 0; ; from += 500) { const part = ok(await admin.from("knowledge_records").select("kind, id, data").eq("release_id", rel.id).in("kind", ["config", "pattern", "competency", "anchor", "nudge", "development"]).order("kind").order("id").range(from, from + 499)) as KnowledgeRecord[]; rows.push(...part); if (part.length < 500) break }
+  const of = (k: string) => rows.filter(r => r.kind === k), level = (r: KnowledgeRecord) => `${r.data.competency_id}-${r.data.level}`;
+  return {
+    config: { ...defaultConfig, ...Object.assign({}, ...of("config").map(r => r.data)), release_id: rel.id }, patterns: of("pattern").map(r => ({ ...r.data, pattern_id: r.id }) as unknown as PatternDef),
+    competencies: new Map(of("competency").map(r => [r.id, r.data as { title: string; shows: string; against: string }])), anchors: new Map(of("anchor").map(r => [level(r), String(r.data.shows)])),
+    nudges: new Map(of("nudge").map(r => [String(r.data.competency_id), String(r.data.question)])), development: new Map(of("development").map(r => [level(r), r.data as { stretch: string; proof: string }])),
+  };
 }

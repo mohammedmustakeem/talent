@@ -5,7 +5,7 @@ import { assessPattern, assessRequirement, decideReadiness, type Prerequisite, t
 
 export interface ProfileInput {
   snapshot_id: string; now: string; employee: { id: string; name: string }; current_role: Role; target_role: Role; evidence: Evidence[]; prerequisites: Prerequisite[]; patterns: PatternDef[];
-  coverage_complete: boolean; interest: Interest; next_action: Action | null; panel_notes: string | null; previous: Profile | null; change_reason: string | null; config?: RuleConfig;
+  /** What good work looks like, by "competency-level" */ anchors?: Map<string, string>; coverage_complete: boolean; interest: Interest; next_action: Action | null; panel_notes: string | null; previous: Profile | null; change_reason: string | null; config?: RuleConfig;
 }
 const actions = (list: Evidence[]) => [...new Map(list.map(e => [e.event_id, `${e.event_date}: ${e.action}`])).values()].join("; ") || null;
 const missing = (r: RequirementResult): string | null => ({
@@ -14,6 +14,8 @@ const missing = (r: RequirementResult): string | null => ({
   insufficient_evidence: r.pending.length ? "Evidence is waiting for review." : r.early_signal ? "This is an early sign only. More separate examples are needed." : "No example of this work yet.",
 }[r.status]);
 
+const withStandard = (gap: string | null, standard: string | undefined) => (gap && standard ? `${gap} Expected: ${standard.replace(/\.$/, "")}.` : gap);
+
 /** Always returns a NEW version. Never edit an old one. */
 export function buildProfile(i: ProfileInput): Profile {
   const cfg = i.config ?? defaultConfig, ref = (r: Role) => ({ id: r.id, version: r.version, title: r.title, level: r.level });
@@ -21,7 +23,7 @@ export function buildProfile(i: ProfileInput): Profile {
   const decision = decideReadiness({ role_approved: approved, requirements: results, prerequisites: i.prerequisites, coverage_complete: i.coverage_complete });
   const requirements: Requirement[] = results.map((r, n) => ({
     competency_id: r.competency_id, title: rows[n].title, expected_level: rows[n].expected_level, expected_consistency: rows[n].expected_consistency, status: r.status,
-    actual: actions(r.status === "no_opportunity" ? r.blocked : [...r.supporting, ...r.contrary]), remaining_difference: missing(r),
+    actual: actions(r.status === "no_opportunity" ? r.blocked : [...r.supporting, ...r.contrary]), remaining_difference: withStandard(missing(r), i.anchors?.get(`${r.competency_id}-${rows[n].expected_level}`)),
     supporting_evidence_ids: r.supporting.map(e => e.id), contrary_evidence_ids: r.contrary.map(e => e.id), rule_ids: ["ENG-13"],
   }));
   const find = (s: Requirement["status"]) => requirements.find(r => r.status === s), pre = i.prerequisites.find(p => p.state !== "met");

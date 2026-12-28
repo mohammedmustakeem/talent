@@ -26,8 +26,13 @@ export interface Evidence {
   had_authority: boolean | null; had_opportunity: boolean | null; quality: Quality; rationale: string; review_state: ReviewState;
 }
 export interface Question { id: string; text: string; can_skip: true }
-export interface EvidenceResponse { conversation_id: string; evidence: Evidence[]; questions: Question[] }
-export interface ReviewInput { decision: "accept" | "edit" | "reject" | "conflict" | "clarify"; expected_version: number; changes?: Partial<Pick<Evidence, "action" | "outcome" | "competency_id" | "observed_level" | "direction">>; same_event?: boolean }
+export interface EvidenceResponse {
+  conversation_id: string; evidence: Evidence[]; questions: Question[];
+  answers?: { question: string; answer: string }[]; // what the author answered; the reviewer should see it
+  unread?: boolean; // the AI could not read this note: a manager or HR can record the evidence by hand
+}
+export interface ManualEvidence { excerpt: string; event_date: string; action: string; outcome: string | null; competency_id: string; direction: Evidence["direction"]; observed_level: Level | null; had_authority: boolean | null; had_opportunity: boolean | null; quality: Quality }
+export interface ReviewInput { decision: "accept" | "edit" | "reject" | "conflict" | "clarify"; expected_version: number; changes?: Partial<Pick<Evidence, "action" | "outcome" | "competency_id" | "observed_level" | "direction" | "had_authority" | "had_opportunity">>; same_event?: boolean }
 export interface Requirement {
   competency_id: string; title: string; expected_level: Level; expected_consistency: number; status: RequirementStatus;
   actual: string | null; remaining_difference: string | null; supporting_evidence_ids: string[]; contrary_evidence_ids: string[]; rule_ids: string[];

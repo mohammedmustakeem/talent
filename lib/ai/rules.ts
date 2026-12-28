@@ -4,8 +4,8 @@ import { defaultConfig, type PatternDef, type RuleConfig } from "./config";
 
 const rank = (l: string | null) => (l ? Number(l[1]) : 0);
 const uniq = <X,>(x: X[]) => [...new Set(x)];
-// Two people describing one event share an event_id, so it counts once.
-const enough = (list: Evidence[], cfg: RuleConfig) => uniq(list.map(e => e.event_id)).length >= cfg.min_events && uniq(list.map(e => e.event_date)).length >= cfg.min_dates;
+// Two people describing one event share an event_id, so it counts once. While "Same event?" is not answered, it is treated as the same event.
+const enough = (list: Evidence[], cfg: RuleConfig) => uniq(list.map(e => e.possible_same_event_id ?? e.event_id)).length >= cfg.min_events && uniq(list.map(e => e.event_date)).length >= cfg.min_dates;
 const blocked = (e: Evidence) => e.had_authority === false || e.had_opportunity === false;
 const contradicts = (list: Evidence[]) => uniq(list.map(e => e.event_id)).some(id => uniq(list.filter(e => e.event_id === id).map(e => e.direction)).length > 1);
 

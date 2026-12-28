@@ -1,0 +1,10 @@
+id,title,source
+ENG-13,Readiness is decided from critical requirements only,FRS 12.3
+DEMO-R01,Two reports of one event count once,FR-17
+DEMO-R02,Met needs two accepted events on two dates,FR-20
+DEMO-R03,No authority or no fair chance is not a shortfall,NR-06
+DEMO-R04,An unresolved conflict comes before every other state,12.3
+DEMO-R05,An unapproved role gives no answer,FR-30
+DEMO-R06,A pattern needs all signals on two events and two dates,FR-34
+DEMO-R07,An old result is never overwritten,TECH-11
+DEMO-R08,At most two questions per note,FR-15

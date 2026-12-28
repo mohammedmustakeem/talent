@@ -1,0 +1,49 @@
+id,function,title
+F01,Sales,Finds and qualifies customers
+F02,Sales,Plans accounts
+F03,Sales,Negotiates terms
+F04,Sales,Forecasts sales
+F05,Sales,Manages the sales pipeline
+F06,Sales,Closes and hands over deals
+F07,Marketing,Researches the market
+F08,Marketing,Positions the product
+F09,Marketing,Plans campaigns
+F10,Marketing,Creates content
+F11,Marketing,Measures campaign results
+F12,Marketing,Manages the brand
+F13,Operations,Plans daily work
+F14,Operations,Manages service levels
+F15,Operations,Improves processes
+F16,Operations,Handles incidents
+F17,Operations,Plans capacity
+F18,Operations,Controls quality
+F19,Production,Schedules production
+F20,Production,Runs equipment safely
+F21,Production,Controls product quality
+F22,Production,Reduces waste
+F23,Production,Plans maintenance
+F24,Production,Improves output
+F25,Supply Chain,Plans demand
+F26,Supply Chain,Selects suppliers
+F27,Supply Chain,Manages purchase contracts
+F28,Supply Chain,Controls stock
+F29,Supply Chain,Manages supply risk
+F30,Supply Chain,Tracks supplier performance
+F31,Logistics,Plans routes
+F32,Logistics,Runs the warehouse
+F33,Logistics,Manages carriers
+F34,Logistics,Delivers on time
+F35,Logistics,Controls transport cost
+F36,Logistics,Handles returns
+F37,Finance,Prepares budgets
+F38,Finance,Closes accounts
+F39,Finance,Analyses variances
+F40,Finance,Manages cash
+F41,Finance,Controls financial risk
+F42,Finance,Explains results to managers
+F43,HR,Plans the workforce
+F44,HR,Recruits fairly
+F45,HR,Manages performance cycles
+F46,HR,Plans learning
+F47,HR,Handles employee relations
+F48,HR,Uses HR data

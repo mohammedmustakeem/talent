@@ -63,6 +63,12 @@ export function checkExtraction(note: { text: string; date: string }, reply: unk
 }
 
 const words = (s: string) => new Set(s.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []);
+/** Approved questions come first (FR-15). Asked only for a gap where it is unknown whether the person was allowed to decide. */
+export function chooseQuestions(r: CheckResult, nudges: Map<string, string>, cfg: RuleConfig = defaultConfig): CheckResult["questions"] {
+  const open = r.items.filter(i => i.direction === "contrary" && i.had_authority === null).flatMap(i => nudges.get(i.competency_id) ?? []);
+  return [...new Set([...open, ...r.questions.map(q => q.text)])].slice(0, cfg.max_questions).map(text => ({ text, can_skip: true }));
+}
+
 /** Suggests an existing event that may be the same one. A person must confirm it. Pass evidence for the same employee only. */
 export function suggestSameEvent(item: Pick<Evidence, "event_date" | "action" | "excerpt">, existing: Evidence[], cfg: RuleConfig = defaultConfig): string | null {
   const a = words(`${item.action} ${item.excerpt}`); let best: { id: string; score: number } | null = null;

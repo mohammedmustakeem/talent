@@ -1,0 +1,4 @@
+{
+  "files": { "competency": "competencies.csv", "anchor": "anchors.csv", "functional_skill": "functional_skills.csv", "nudge": "nudges.csv", "development": "development.csv", "potential": "potential.csv", "pattern": "patterns.csv", "rule": "rules.csv", "config": "config.csv" },
+  "columns": { "competency": {}, "anchor": {}, "functional_skill": {}, "nudge": {}, "development": {}, "potential": {}, "pattern": {}, "rule": {}, "config": {} }
+}
