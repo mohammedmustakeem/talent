@@ -32,6 +32,13 @@ const NOTE_TYPES: { value: NoteType; label: string }[] = [
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+function getLocalDateString(d = new Date()): string {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 function NewNoteForm({ user }: { user: User }) {
   const searchParams = useSearchParams();
   const initialDraftId = searchParams.get("id");
@@ -41,7 +48,7 @@ function NewNoteForm({ user }: { user: User }) {
   const [initError, setInitError] = useState<string | null>(null);
 
   const [employeeId, setEmployeeId] = useState("");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => getLocalDateString());
   const [noteType, setNoteType] = useState<NoteType>("one_to_one");
   const [text, setText] = useState("");
 

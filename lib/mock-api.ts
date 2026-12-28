@@ -154,7 +154,7 @@ export async function submitCorrection(eid: string, competencyId: string, text: 
   const c: T.Correction = { id: id("cor"), employee_id: eid, competency_id: competencyId, text, status: "open", created_at: new Date().toISOString() }; db.corrections.push(c); log("request_correction", c.id); return done(c);
 }
 // Accepting Asha's correction on E07 creates version 2: the main demo moment.
-export async function resolveCorrection(correctionId: string, accept: boolean) {
+export async function resolveCorrection(correctionId: string, accept: boolean, _effect?: "no_authority" | "wrong_evidence") {
   need("hr"); const c = db.corrections.find(x => x.id === correctionId && x.status === "open") ?? fail(404, "Correction not found"); person(c.employee_id);
   c.status = accept ? "accepted" : "rejected";
   const p = latest("emp_14", "role_rsl");

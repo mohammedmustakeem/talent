@@ -63,6 +63,12 @@ export function EvidenceReviewCard({
 }: EvidenceReviewCardProps) {
   const [editing, setEditing] = useState(false);
   const [sameEvent, setSameEvent] = useState<boolean | undefined>(undefined);
+  const [hadAuthority, setHadAuthority] = useState<boolean | null>(
+    evidence.had_authority
+  );
+  const [hadOpportunity, setHadOpportunity] = useState<boolean | null>(
+    evidence.had_opportunity
+  );
   const [action, setAction] = useState(evidence.action);
   const [outcome, setOutcome] = useState(evidence.outcome ?? "");
   const [competencyId, setCompetencyId] = useState(evidence.competency_id);
@@ -78,6 +84,10 @@ export function EvidenceReviewCard({
 
   const stateBadge = REVIEW_STATE_STYLES[evidence.review_state];
   const isSupport = evidence.direction === "supporting";
+  const showContraryQuestions =
+    evidence.direction === "contrary" || (editing && direction === "contrary");
+  const needsSameEventChoice =
+    evidence.possible_same_event_id !== null && sameEvent === undefined;
 
   function openEdit() {
     setAction(evidence.action);
@@ -85,6 +95,8 @@ export function EvidenceReviewCard({
     setCompetencyId(evidence.competency_id);
     setObservedLevel(evidence.observed_level ?? "");
     setDirection(evidence.direction);
+    setHadAuthority(evidence.had_authority);
+    setHadOpportunity(evidence.had_opportunity);
     setError(null);
     setIsConflictError(false);
     setEditing(true);
@@ -99,12 +111,31 @@ export function EvidenceReviewCard({
     setError(null);
     setIsConflictError(false);
     try {
-      await onReview(evidence.id, {
-        decision,
+      const authorityChanged =
+        hadAuthority !== evidence.had_authority ||
+        hadOpportunity !== evidence.had_opportunity;
+      const effectiveDecision =
+        decision === "accept" && showContraryQuestions && authorityChanged
+          ? "edit"
+          : decision;
+      const extraAuthorityChanges =
+        (effectiveDecision === "edit" || decision === "edit") &&
+        showContraryQuestions
+          ? {
+              had_authority: hadAuthority,
+              had_opportunity: hadOpportunity,
+            }
+          : {};
+      const payload = {
+        decision: effectiveDecision,
         expected_version: evidence.version,
-        ...(changes ? { changes } : {}),
+        ...(changes || Object.keys(extraAuthorityChanges).length > 0
+          ? { changes: { ...changes, ...extraAuthorityChanges } }
+          : {}),
         ...(sameEvent !== undefined ? { same_event: sameEvent } : {}),
-      });
+      } as ReviewInput;
+
+      await onReview(evidence.id, payload);
       if (decision === "edit") {
         setEditing(false);
       }
@@ -313,6 +344,75 @@ export function EvidenceReviewCard({
         </form>
       )}
 
+      {showContraryQuestions && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="mt-4 space-y-3 rounded-lg border border-slate-200 bg-slate-50/80 p-3.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-medium text-slate-900">
+              Was allowed to decide?
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { label: "Yes", value: true },
+                  { label: "No", value: false },
+                  { label: "Not known", value: null },
+                ] as const
+              ).map((opt) => (
+                <Button
+                  key={opt.label}
+                  type="button"
+                  size="sm"
+                  variant={hadAuthority === opt.value ? "default" : "outline"}
+                  disabled={!canReview || submitting !== null}
+                  onClick={() => setHadAuthority(opt.value)}
+                  className={
+                    hadAuthority === opt.value
+                      ? "bg-[#0B4FCD] text-white hover:bg-[#0941AA]"
+                      : "border-slate-200 bg-white text-slate-700"
+                  }
+                >
+                  {opt.label}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-medium text-slate-900">
+              Had a fair chance?
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { label: "Yes", value: true },
+                  { label: "No", value: false },
+                  { label: "Not known", value: null },
+                ] as const
+              ).map((opt) => (
+                <Button
+                  key={opt.label}
+                  type="button"
+                  size="sm"
+                  variant={hadOpportunity === opt.value ? "default" : "outline"}
+                  disabled={!canReview || submitting !== null}
+                  onClick={() => setHadOpportunity(opt.value)}
+                  className={
+                    hadOpportunity === opt.value
+                      ? "bg-[#0B4FCD] text-white hover:bg-[#0941AA]"
+                      : "border-slate-200 bg-white text-slate-700"
+                  }
+                >
+                  {opt.label}
+                </Button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {evidence.possible_same_event_id !== null && (
         <div
           onClick={(e) => e.stopPropagation()}
@@ -322,6 +422,7 @@ export function EvidenceReviewCard({
             <p className="text-sm font-medium text-slate-900">Same event?</p>
             <p className="text-xs text-slate-600">
               Matches possible earlier event ({evidence.possible_same_event_id})
+              {needsSameEventChoice && " — select Yes or No to enable Accept"}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -392,9 +493,9 @@ export function EvidenceReviewCard({
           <Button
             type="button"
             size="sm"
-            disabled={submitting !== null}
+            disabled={submitting !== null || needsSameEventChoice}
             onClick={() => void submitDecision("accept")}
-            className="gap-1.5 bg-[#0B4FCD] text-white hover:bg-[#0941AA]"
+            className="gap-1.5 bg-[#0B4FCD] text-white hover:bg-[#0941AA] disabled:opacity-50"
           >
             <Check className="h-3.5 w-3.5" />
             <span>{submitting === "accept" ? "Saving..." : "Accept"}</span>

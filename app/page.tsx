@@ -14,22 +14,28 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { ApiError } from "@/lib/types";
-import type { Correction, Employee, Home, User } from "@/lib/types";
+import type { Correction, Employee, Home, Role, User } from "@/lib/types";
 import { AuthGuard } from "@/components/auth-guard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
 function HomeContent({ user }: { user: User }) {
   const [home, setHome] = useState<Home | null>(null);
+  const [roles, setRoles] = useState<Role[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const [acceptingId, setAcceptingId] = useState<string | null>(null);
 
   const fetchHome = useCallback(async () => {
     try {
-      const data = await api.getHome();
+      const [data, roleList] = await Promise.all([
+        api.getHome(),
+        user.role === "hr" ? api.listRoles() : Promise.resolve([]),
+      ]);
       setHome(data);
+      setRoles(roleList);
       setError(null);
     } catch (err) {
       if (err instanceof ApiError || err instanceof Error) {
@@ -40,15 +46,18 @@ function HomeContent({ user }: { user: User }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user.role]);
 
   useEffect(() => {
     let active = true;
-    api
-      .getHome()
-      .then((data) => {
+    Promise.all([
+      api.getHome(),
+      user.role === "hr" ? api.listRoles() : Promise.resolve([]),
+    ])
+      .then(([data, roleList]) => {
         if (!active) return;
         setHome(data);
+        setRoles(roleList);
         setError(null);
       })
       .catch((err) => {
@@ -65,7 +74,7 @@ function HomeContent({ user }: { user: User }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [user.role]);
 
   function retryLoad() {
     setLoading(true);
@@ -73,13 +82,18 @@ function HomeContent({ user }: { user: User }) {
     void fetchHome();
   }
 
-  async function handleResolveCorrection(correctionId: string, accept: boolean) {
+  async function handleResolveCorrection(
+    correctionId: string,
+    accept: boolean,
+    effect?: "no_authority" | "wrong_evidence"
+  ) {
     setResolvingId(correctionId);
     setActionError(null);
     try {
-      await api.resolveCorrection(correctionId, accept);
+      await api.resolveCorrection(correctionId, accept, effect);
       const updated = await api.getHome();
       setHome(updated);
+      setAcceptingId(null);
     } catch (err) {
       if (err instanceof ApiError || err instanceof Error) {
         setActionError(err.message);
@@ -160,6 +174,7 @@ function HomeContent({ user }: { user: User }) {
   const employeeMap = new Map<string, Employee>(
     home.people.map((p) => [p.id, p])
   );
+  const roleMap = new Map<string, string>(roles.map((r) => [r.id, r.title]));
 
   if (user.role === "employee") {
     const readinessHref = user.employee_id
@@ -501,7 +516,7 @@ function HomeContent({ user }: { user: User }) {
                   <tr>
                     <th className="px-5 py-3">Employee</th>
                     <th className="px-4 py-3">Location</th>
-                    <th className="px-4 py-3">Role ID</th>
+                    <th className="px-4 py-3">Role</th>
                     <th className="px-5 py-3 text-right">Action</th>
                   </tr>
                 </thead>
@@ -518,7 +533,7 @@ function HomeContent({ user }: { user: User }) {
                         {person.location}
                       </td>
                       <td className="px-4 py-3.5 text-slate-600">
-                        {person.role_id}
+                        {roleMap.get(person.role_id) ?? person.role_id}
                       </td>
                       <td className="px-5 py-3.5 text-right">
                         <Link
@@ -579,33 +594,82 @@ function HomeContent({ user }: { user: User }) {
                       <p className="mt-1.5 text-sm text-slate-600">
                         {correction.text}
                       </p>
-                      <div className="mt-3 flex items-center gap-2">
-                        <Button
-                          type="button"
-                          size="sm"
-                          disabled={busy}
-                          onClick={() =>
-                            handleResolveCorrection(correction.id, true)
-                          }
-                          className="gap-1 bg-[#0B4FCD] text-white hover:bg-[#0941AA]"
-                        >
-                          <Check className="h-3.5 w-3.5" />
-                          <span>Accept</span>
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={busy}
-                          onClick={() =>
-                            handleResolveCorrection(correction.id, false)
-                          }
-                          className="gap-1 border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                          <span>Reject</span>
-                        </Button>
-                      </div>
+                      {acceptingId === correction.id ? (
+                        <div className="mt-3 space-y-2 rounded-lg border border-slate-200 bg-white p-3">
+                          <p className="text-xs font-medium text-slate-700">
+                            Choose reason for accepting:
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={busy}
+                              onClick={() =>
+                                handleResolveCorrection(
+                                  correction.id,
+                                  true,
+                                  "no_authority"
+                                )
+                              }
+                              className="bg-[#0B4FCD] text-white hover:bg-[#0941AA]"
+                            >
+                              Not allowed to decide
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={busy}
+                              onClick={() =>
+                                handleResolveCorrection(
+                                  correction.id,
+                                  true,
+                                  "wrong_evidence"
+                                )
+                              }
+                              className="border-slate-200 bg-white text-slate-800 hover:bg-slate-100"
+                            >
+                              It did not happen like that
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              disabled={busy}
+                              onClick={() => setAcceptingId(null)}
+                              className="text-slate-600"
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="mt-3 flex items-center gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => setAcceptingId(correction.id)}
+                            className="gap-1 bg-[#0B4FCD] text-white hover:bg-[#0941AA]"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            <span>Accept</span>
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() =>
+                              handleResolveCorrection(correction.id, false)
+                            }
+                            className="gap-1 border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                            <span>Reject</span>
+                          </Button>
+                        </div>
+                      )}
                     </li>
                   );
                 })}
