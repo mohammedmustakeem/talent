@@ -32,7 +32,9 @@ function HomeContent({ user }: { user: User }) {
     try {
       const [data, roleList] = await Promise.all([
         api.getHome(),
-        user.role === "hr" ? api.listRoles() : Promise.resolve([]),
+        user.role === "hr"
+          ? api.listRoles().catch(() => [] as Role[])
+          : Promise.resolve([] as Role[]),
       ]);
       setHome(data);
       setRoles(roleList);
@@ -52,7 +54,9 @@ function HomeContent({ user }: { user: User }) {
     let active = true;
     Promise.all([
       api.getHome(),
-      user.role === "hr" ? api.listRoles() : Promise.resolve([]),
+      user.role === "hr"
+        ? api.listRoles().catch(() => [] as Role[])
+        : Promise.resolve([] as Role[]),
     ])
       .then(([data, roleList]) => {
         if (!active) return;

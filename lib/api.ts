@@ -2,7 +2,7 @@
 // Steps 1 to 9: demo data. From step 12, replace one function at a time with a real call, for example:
 //   listEmployees: () => http<Employee[]>("GET", "/employees"),
 import * as mock from "./mock-api";
-import { ApiError, type User } from "./types";
+import { ApiError, type Employee, type Home, type ImportResult, type User } from "./types";
 
 export async function http<R>(method: string, path: string, body?: unknown): Promise<R> {
   const res = await fetch(`/api/v1${path}`, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -17,4 +17,11 @@ const auth = {
   getSession: () => http<User | null>("GET", "/auth/session"),
 };
 
-export const api = { ...mock, ...auth };
+const step12 = {
+  listEmployees: () => http<Employee[]>("GET", "/employees"),
+  getHome: () => http<Home>("GET", "/home"),
+  importCsv: (text: string, dryRun: boolean) =>
+    http<ImportResult>("POST", `/org/import?dry_run=${dryRun}`, { text }),
+};
+
+export const api = { ...mock, ...auth, ...step12 };
