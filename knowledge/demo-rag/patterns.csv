@@ -1,3 +1,0 @@
-id,title,signals,counter_signals,explanation
-P001,Decisions stay with the leader,E07.against,E07.shows,"DEMO PATTERN: routine decisions came back to this person on separate occasions. If the scope grows, more people may have to wait."
-P002,"Strong anticipation, but decisions wait",O02.shows;E07.against,E07.shows;O02.against,"DEMO PATTERN: risks are seen early, but the decision still waits for one person. In a larger role this may cancel the benefit."

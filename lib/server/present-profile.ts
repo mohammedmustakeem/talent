@@ -35,7 +35,7 @@ export async function presentSnapshot(
       .maybeSingle(),
     db
       .from("interests")
-      .select("interest")
+      .select("interest, shared")
       .eq("tenant_id", snap.tenant_id)
       .eq("employee_id", snap.employee_id)
       .eq("target_role_id", snap.target_role_id)
@@ -70,6 +70,7 @@ export async function presentSnapshot(
   const result_state: ResultState =
     (latestDecision && DECISION_TO_STATE[latestDecision]) || "provisional";
   const employee_interest = (intRes.data?.interest ?? null) as Interest;
+  const interest_shared = Boolean(intRes.data?.shared ?? false);
   const next_action = (actRes.data as Action | null) ?? base.next_action;
 
   const profile: Profile = {
@@ -78,7 +79,9 @@ export async function presentSnapshot(
     version: snap.version,
     created_at: snap.created_at,
     result_state,
+    patterns: user.role === "employee" ? [] : base.patterns,
     employee_interest,
+    interest_shared,
     next_action,
   };
 

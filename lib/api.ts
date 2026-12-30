@@ -6,6 +6,8 @@ import { aiApi } from "./api-ai";
 import {
   ApiError,
   type Action,
+  type AiUsage,
+  type AuditEvent,
   type Conversation,
   type Correction,
   type DecisionInput,
@@ -76,4 +78,9 @@ const step15 = {
     }),
 };
 
-export const api = { ...mock, ...auth, ...step12, ...step13, ...step14, ...step15, ...aiApi };
+const step16 = {
+  listAudit: () => http<AuditEvent[]>("GET", "/admin/audit"),
+  listAiUsage: () => http<AiUsage[]>("GET", "/admin/ai-usage"),
+};
+
+export const api = { ...mock, ...auth, ...step12, ...step13, ...step14, ...step15, ...step16, ...aiApi };

@@ -22,6 +22,13 @@ export function findDates(text: string, noteDate: string): FoundDate[] {
   return out.sort((a, b) => a.start - b.start);
 }
 
+/** One part for every different date in these words. A period ("from 3 to 10 May") stays one part. Used when the AI puts two events into one item. */
+export function datedParts(text: string, found: FoundDate[], start: number, end: number): { date: string; start: number; end: number }[] {
+  const inside = found.filter(d => d.start >= start && d.end <= end), first = inside.filter((d, i) => inside.findIndex(x => x.date === d.date) === i && !(i > 0 && /^\s*(?:to|till|until|se|-|–)\s*$/i.test(text.slice(inside[i - 1].end, d.start))));
+  const sentence = (at: number) => { const before = [...text.slice(start, at).matchAll(/[.!?।\n]+\s+/g)].at(-1); return before ? start + before.index! + before[0].length : start };
+  return first.map((d, i) => { const from = sentence(d.start), next = first.slice(i + 1).map(n => sentence(n.start)).find(s => s > from) ?? end; return { date: d.date, start: from, end: from + text.slice(from, next).trimEnd().length } });
+}
+
 /** The date of an event: written in the sentence itself, else the last date before it, else the only date in the note. */
 export function dateOf(found: FoundDate[], start: number, end: number, words: { start: number; end: number } | null): { date: string; sure: boolean } | null {
   const named = words && found.find(d => d.start < words.end && d.end > words.start); if (named) return { date: named.date, sure: named.start < end && named.end > start };

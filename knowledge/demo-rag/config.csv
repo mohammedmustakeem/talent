@@ -1,6 +1,0 @@
-setting,value
-min_events,2
-min_dates,2
-max_questions,2
-same_event_days,1
-same_event_overlap,0.3

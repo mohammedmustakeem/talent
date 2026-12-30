@@ -1,6 +1,6 @@
 // Checks everything the AI returns before it is saved. The AI is never trusted about its own sources.
 import type { Evidence, Question } from "../types";
-import { dateOf, findDates } from "./dates";
+import { datedParts, dateOf, findDates } from "./dates";
 import { defaultConfig, type RuleConfig } from "./config";
 
 export type CheckedItem = Omit<Evidence, "id" | "version" | "event_id" | "possible_same_event_id" | "source">;
@@ -44,17 +44,25 @@ export function checkExtraction(note: { text: string; date: string }, reply: unk
     if (!QUALITY.includes(x.quality as string)) { no("Unknown evidence quality"); continue }
     // "The person did it alone" cannot be right when the AI itself says that a leader acted on it.
     const byLeaders = b.direction === "supporting" && x.scope === "person_alone" && text(x.who_acted) && (/\b(managers?|(team )?leads?|team leaders?|supervisors?)\b/i.test(x.who_acted) || leaders.some(n => (x.who_acted as string).toLowerCase().split(/[^\p{L}\p{M}]+/u).includes(n.toLowerCase())));
+    // The AI often says "alone" although the sentence itself names a team lead or another team. Then code corrects the level and a person checks it.
+    const said = note.text.slice(at.start, at.end), low = b.direction === "supporting" && !byLeaders && (x.scope === "person_alone" || x.scope === "own_team");
+    const raised = !low ? null : leaders.some(n => said.toLowerCase().split(/[^\p{L}\p{M}]+/u).includes(n.toLowerCase())) || /\b(both|the|two|three|her|his|my) (managers|(team )?leads|team leaders|supervisors)\b/i.test(said) ? "other_leaders" as const : /\b(?!(?:my|her|his|our|the|your|own|whole|a|this|that|iski|uski|meri|hamari)\b)\p{L}+ teams?\b(?! leads?| leaders?)/iu.test(said) ? "several_teams" as const : null;
     const when = dateOf(dates, at.start, at.end, text(x.date_words) ? locate(note.text, x.date_words) : null);
     if (when && when.date > note.date) { no("Event is dated after the note"); continue }
-    const key = [at.start, at.end, b.id, when?.date].join("|"); if (seen.has(key)) { no("Duplicate item"); continue }
-    seen.add(key);
+    const parts = datedParts(note.text, dates, at.start, at.end), many = parts.length > 1 && parts.every(p => p.date <= note.date) ? parts : null;
     const remark = !when ? " (The note does not give a date. Please confirm it.)" : when.sure ? "" : " (Date taken from the rest of the note.)";
+    for (const [n, p] of (many ?? [{ date: when?.date ?? note.date, start: at.start, end: at.end }]).entries()) {
+    const key = [p.start, p.end, b.id, p.date].join("|"); if (seen.has(key)) { if (!many) no("Duplicate item"); continue }
+    seen.add(key); const extra = !!many && (n > 0 || !when), why = `${extra ? " (These words give more than one date. Please check that this is a separate event.)" : ""}${raised ? " (Another leader or team is named here, so the level was raised. Please check it.)" : ""}`;
     out.items.push({
-      event_date: when?.date ?? note.date, action: x.action, outcome: text(x.outcome) ? x.outcome : null, excerpt: note.text.slice(at.start, at.end), excerpt_start: at.start, excerpt_end: at.end,
-      competency_id: b.competency_id, observed_level: SCOPES[byLeaders ? "other_leaders" : (x.scope as keyof typeof SCOPES)], direction: b.direction, had_authority: flag(x.had_authority), had_opportunity: flag(x.had_opportunity),
-      quality: x.quality as Evidence["quality"], rationale: x.rationale + remark, review_state: when ? "proposed" : "clarification",
+      event_date: p.date, action: x.action, outcome: text(x.outcome) ? x.outcome : null, excerpt: note.text.slice(p.start, p.end), excerpt_start: p.start, excerpt_end: p.end,
+      competency_id: b.competency_id, observed_level: SCOPES[byLeaders ? "other_leaders" : raised ?? (x.scope as keyof typeof SCOPES)], direction: b.direction, had_authority: flag(x.had_authority), had_opportunity: flag(x.had_opportunity),
+      quality: x.quality as Evidence["quality"], behaviour_id: null, signal_ids: [], rationale: x.rationale + (many ? "" : remark) + why, review_state: (when || many) && !extra && !raised ? "proposed" : "clarification",
     });
+    }
   }
+  // If the AI also returned the second event by itself, keep that one.
+  out.items = out.items.filter(i => !(i.rationale.includes("more than one date") && out.items.some(o => o !== i && !o.rationale.includes("more than one date") && o.event_date === i.event_date && o.competency_id === i.competency_id && o.direction === i.direction)));
   // The same words read both as a strength and as a gap: a person must decide.
   for (const i of out.items) if (out.items.some(o => o.direction !== i.direction && o.excerpt_start < i.excerpt_end && o.excerpt_end > i.excerpt_start)) { i.review_state = "clarification"; i.rationale += " (The AI read these words both as a strength and as a gap. Please check.)" }
   const dated = out.items.every(i => !i.rationale.includes("does not give a date"));
