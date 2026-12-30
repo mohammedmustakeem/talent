@@ -4,11 +4,16 @@
 import * as mock from "./mock-api";
 import {
   ApiError,
+  type Action,
   type Conversation,
+  type Correction,
+  type DecisionInput,
   type Employee,
   type Home,
   type ImportResult,
+  type Interest,
   type NoteInput,
+  type Profile,
   type Role,
   type RoleRow,
   type User,
@@ -53,4 +58,21 @@ const step14 = {
     http<Conversation>("GET", `/conversations/${e(conversationId)}`),
 };
 
-export const api = { ...mock, ...auth, ...step12, ...step13, ...step14 };
+const step15 = {
+  submitCorrection: (employeeId: string, competencyId: string, text: string) =>
+    http<Correction>("POST", `/employees/${e(employeeId)}/corrections`, {
+      competency_id: competencyId,
+      text,
+    }),
+  decide: (d: DecisionInput) =>
+    http<Profile>("POST", "/calibration/decisions", d),
+  updateAction: (_employeeId: string, _targetRoleId: string, a: Action) =>
+    http<Action>("PUT", `/development/experiments/${e(a.id)}`, a),
+  setInterest: (employeeId: string, targetRoleId: string, interest: Interest) =>
+    http<Profile>("PUT", `/employees/${e(employeeId)}/interest`, {
+      target_role_id: targetRoleId,
+      interest,
+    }),
+};
+
+export const api = { ...mock, ...auth, ...step12, ...step13, ...step14, ...step15 };
