@@ -2,6 +2,7 @@
 // Steps 1 to 9: demo data. From step 12, replace one function at a time with a real call, for example:
 //   listEmployees: () => http<Employee[]>("GET", "/employees"),
 import * as mock from "./mock-api";
+import { aiApi } from "./api-ai";
 import {
   ApiError,
   type Action,
@@ -75,4 +76,4 @@ const step15 = {
     }),
 };
 
-export const api = { ...mock, ...auth, ...step12, ...step13, ...step14, ...step15 };
+export const api = { ...mock, ...auth, ...step12, ...step13, ...step14, ...step15, ...aiApi };

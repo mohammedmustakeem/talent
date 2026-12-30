@@ -17,7 +17,6 @@ import { api } from "@/lib/api";
 import { ApiError } from "@/lib/types";
 import type { Employee, NoteType, Question, User } from "@/lib/types";
 import { AuthGuard } from "@/components/auth-guard";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -422,11 +421,6 @@ function NewNoteForm({ user }: { user: User }) {
             readiness.
           </p>
         </div>
-        {draftId && (
-          <Badge variant="outline" className="font-mono">
-            {draftId}
-          </Badge>
-        )}
       </section>
 
       {phase === "reading" && (

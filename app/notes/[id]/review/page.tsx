@@ -218,8 +218,8 @@ function ReviewContent({ user }: { user: User }) {
               <span>Home</span>
             </Link>
             <span className="text-slate-300">/</span>
-            <span className="font-mono text-xs text-slate-500">
-              {conversation.id}
+            <span className="text-xs font-medium text-slate-500">
+              Evidence review
             </span>
           </div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
