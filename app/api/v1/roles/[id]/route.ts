@@ -12,7 +12,7 @@ export const GET = (_: Request, { params }: P) =>
     const roleId = (await params).id;
     const { data: role, error } = await db
       .from("roles")
-      .select("id, tenant_id, title, function, level, version, status")
+      .select("id, tenant_id, title, function, level, version, status, next_role_id")
       .eq("id", roleId)
       .maybeSingle();
 
@@ -59,9 +59,13 @@ export const PUT = (req: Request, { params }: P) =>
       }
     }
 
+    if (new Set(incoming.map((r) => r.competency_id)).size !== 48) {
+      throw new ApiError(400, "A role needs 48 different competencies");
+    }
+
     const { data: role, error: roleErr } = await db
       .from("roles")
-      .select("id, tenant_id, title, function, level, version, status")
+      .select("id, tenant_id, title, function, level, version, status, next_role_id")
       .eq("id", roleId)
       .maybeSingle();
 
@@ -72,15 +76,6 @@ export const PUT = (req: Request, { params }: P) =>
     // preserving the old version's 48 rows in role_rows.
     const nextVersion =
       role.status === "approved" ? role.version + 1 : role.version;
-
-    if (role.status === "approved") {
-      const { error: upRoleErr } = await db
-        .from("roles")
-        .update({ version: nextVersion, status: "provisional" })
-        .eq("tenant_id", user.tenant_id)
-        .eq("id", role.id);
-      if (upRoleErr) throw new Error(upRoleErr.message);
-    }
 
     const rowRecords = incoming.map((r) => ({
       tenant_id: user.tenant_id,
@@ -99,6 +94,16 @@ export const PUT = (req: Request, { params }: P) =>
         onConflict: "tenant_id,role_id,role_version,competency_id",
       });
     if (upsertErr) throw new Error(upsertErr.message);
+
+    // The rows are saved first, so a failed save never leaves a role without rows.
+    if (role.status === "approved") {
+      const { error: upRoleErr } = await db
+        .from("roles")
+        .update({ version: nextVersion, status: "provisional" })
+        .eq("tenant_id", user.tenant_id)
+        .eq("id", role.id);
+      if (upRoleErr) throw new Error(upRoleErr.message);
+    }
 
     const { error: auditErr } = await db.from("audit_log").insert({
       tenant_id: user.tenant_id,

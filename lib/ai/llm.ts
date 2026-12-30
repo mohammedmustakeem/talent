@@ -12,7 +12,7 @@ export const callModel: CallModel = async ({ system, user, schema }) => {
   for (let waited = false; ; waited = true) {
     const res = await fetch(`${base}/chat/completions`, {
       method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(25_000),
-      body: JSON.stringify({ model, temperature: 0, max_completion_tokens: 4000, messages: [{ role: "system", content: system }, { role: "user", content: user }], response_format: { type: "json_schema", json_schema: { name: "evidence", strict: true, schema } } }),
+      body: JSON.stringify({ model, temperature: 0, max_completion_tokens: 3000, messages: [{ role: "system", content: system }, { role: "user", content: user }], response_format: { type: "json_schema", json_schema: { name: "evidence", strict: true, schema } } }),
     });
     if (res.status === 429 && !waited) { // free plan limit: wait once if it is short
       const s = Number(res.headers.get("retry-after")); if (s > 0 && s <= MAX_WAIT_S) { await new Promise(r => setTimeout(r, s * 1000)); continue }

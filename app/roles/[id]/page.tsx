@@ -15,6 +15,7 @@ import { api } from "@/lib/api";
 import { ApiError } from "@/lib/types";
 import type { Level, Role, RoleRow, User } from "@/lib/types";
 import { AuthGuard } from "@/components/auth-guard";
+import { NextRoleSelect } from "@/components/next-role-select";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
@@ -286,6 +287,8 @@ function RoleDetailContent({ user }: { user: User }) {
           </Button>
         </div>
       </section>
+
+      <NextRoleSelect key={role.id} role={role} />
 
       {actionError && (
         <div

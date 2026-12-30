@@ -13,7 +13,7 @@ export const POST = (_: Request, { params }: P) =>
     const roleId = (await params).id;
     const { data: role, error: roleErr } = await db
       .from("roles")
-      .select("id, tenant_id, title, function, level, version, status")
+      .select("id, tenant_id, title, function, level, version, status, next_role_id")
       .eq("id", roleId)
       .maybeSingle();
 
@@ -36,12 +36,16 @@ export const POST = (_: Request, { params }: P) =>
       throw new ApiError(400, "Mark at least one competency as critical");
     }
 
-    const { error: upErr } = await db
+    const { data: updatedRole, error: upErr } = await db
       .from("roles")
       .update({ status: "approved" })
       .eq("tenant_id", user.tenant_id)
-      .eq("id", role.id);
+      .eq("id", role.id)
+      .eq("version", role.version)
+      .select("id")
+      .maybeSingle();
     if (upErr) throw new Error(upErr.message);
+    if (!updatedRole) throw new ApiError(409, "Role changed. Reload and try again.");
 
     const { error: auditErr } = await db.from("audit_log").insert({
       tenant_id: user.tenant_id,

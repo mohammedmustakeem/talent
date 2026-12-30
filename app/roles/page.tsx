@@ -12,6 +12,7 @@ import { api } from "@/lib/api";
 import { ApiError } from "@/lib/types";
 import type { Role, User } from "@/lib/types";
 import { AuthGuard } from "@/components/auth-guard";
+import { NewRoleForm } from "@/components/new-role-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
@@ -142,6 +143,8 @@ function RolesListContent({ user }: { user: User }) {
         </div>
         <Badge variant="secondary">{roles.length} roles</Badge>
       </section>
+
+      <NewRoleForm />
 
       {roles.length === 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center shadow-xs">

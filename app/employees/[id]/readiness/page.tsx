@@ -22,6 +22,7 @@ import {
   RequirementRow,
   VersionHistorySection,
 } from "@/components/readiness-sections";
+import { ConditionsBox } from "@/components/company-rules";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -32,10 +33,14 @@ const INTEREST_OPTIONS: { value: Exclude<Interest, null>; label: string }[] = [
   { value: "undecided", label: "Undecided" },
 ];
 
-function pickDefaultRoleId(roles: Role[], queryRole: string | null): string {
+function pickDefaultRoleId(
+  roles: Role[],
+  queryRole: string | null,
+  currentRoleId: string | undefined
+): string {
   if (queryRole && roles.some((r) => r.id === queryRole)) return queryRole;
-  const rsl = roles.find((r) => r.id === "role_rsl");
-  if (rsl) return rsl.id;
+  const next = roles.find((r) => r.id === currentRoleId)?.next_role_id;
+  if (next && roles.some((r) => r.id === next)) return next;
   const firstApproved = roles.find((r) => r.status === "approved");
   return firstApproved?.id ?? roles[0]?.id ?? "";
 }
@@ -85,12 +90,15 @@ function ReadinessView({ user }: { user: User }) {
   useEffect(() => {
     let active = true;
     const initialQueryRole = searchParams.get("role");
-    api
-      .listRoles()
-      .then((list) => {
+    Promise.all([api.listRoles(), api.listEmployees()])
+      .then(([list, people]) => {
         if (!active) return;
         setRoles(list);
-        const initialRoleId = pickDefaultRoleId(list, initialQueryRole);
+        const initialRoleId = pickDefaultRoleId(
+          list,
+          initialQueryRole,
+          people.find((x) => x.id === employeeId)?.role_id
+        );
         setSelectedRoleId(initialRoleId);
         if (!initialRoleId) {
           setLoading(false);
@@ -131,7 +139,7 @@ function ReadinessView({ user }: { user: User }) {
     void loadRoleData(nextRoleId, false);
   }
 
-  async function handleInterestChange(nextInterest: Exclude<Interest, null>) {
+  async function handleInterestChange(nextInterest: Interest, shared: boolean) {
     if (!selectedRoleId) return;
     setInterestSaving(true);
     setInterestError(null);
@@ -139,7 +147,8 @@ function ReadinessView({ user }: { user: User }) {
       const updated = await api.setInterest(
         employeeId,
         selectedRoleId,
-        nextInterest
+        nextInterest,
+        shared
       );
       setProfile(updated);
     } catch (err) {
@@ -301,6 +310,12 @@ function ReadinessView({ user }: { user: User }) {
               <Printer className="h-4 w-4" />
               <span>Export PDF</span>
             </Link>
+            <Link
+              href={`/employees/${employeeId}/report?role=${selectedRoleId}`}
+              className="inline-flex h-10 items-center justify-center rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Open report
+            </Link>
           </div>
         </div>
 
@@ -323,8 +338,13 @@ function ReadinessView({ user }: { user: User }) {
                     type="button"
                     size="sm"
                     variant={selected ? "default" : "outline"}
-                    disabled={interestSaving || profile.version === 0}
-                    onClick={() => handleInterestChange(opt.value)}
+                    disabled={interestSaving}
+                    onClick={() =>
+                      handleInterestChange(
+                        opt.value,
+                        profile.interest_shared ?? false
+                      )
+                    }
                     className={
                       selected
                         ? "bg-[#0B4FCD] text-white hover:bg-[#0941AA]"
@@ -335,6 +355,20 @@ function ReadinessView({ user }: { user: User }) {
                   </Button>
                 );
               })}
+              <label className="flex items-center gap-2 text-sm text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={profile.interest_shared ?? false}
+                  disabled={interestSaving || !profile.employee_interest}
+                  onChange={(e) =>
+                    handleInterestChange(
+                      profile.employee_interest,
+                      e.target.checked
+                    )
+                  }
+                />
+                Share this with my manager and HR
+              </label>
             </div>
           </div>
         )}
@@ -390,6 +424,15 @@ function ReadinessView({ user }: { user: User }) {
           </div>
         )}
       </section>
+
+      {user.role === "hr" && (
+        <ConditionsBox
+          key={selectedRoleId}
+          employeeId={employeeId}
+          roleId={selectedRoleId}
+          onSaved={() => void loadRoleData(selectedRoleId, false)}
+        />
+      )}
 
       {/* 3. What the person already does at this level */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">

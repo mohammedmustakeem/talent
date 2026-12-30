@@ -8,7 +8,10 @@
     "start": "next start",
     "lint": "eslint",
     "seed": "tsx --env-file=.env.local scripts/seed.ts",
-    "knowledge": "tsx --env-file=.env.local scripts/import-knowledge.ts"
+    "knowledge": "tsx --env-file=.env.local scripts/import-knowledge.ts",
+    "test": "tsx --test tests/ai.test.ts",
+    "try-ai": "tsx --env-file=.env.local scripts/try-ai.ts",
+    "mvp-scope": "tsx scripts/mvp-scope.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",

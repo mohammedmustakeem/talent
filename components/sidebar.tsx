@@ -8,6 +8,7 @@ import {
   FilePlus2,
   Home,
   Layers,
+  ListChecks,
   ShieldCheck,
   Upload,
   X,
@@ -41,6 +42,7 @@ export function getNavItems(user: User): NavItem[] {
       { label: "New note", href: "/notes/new", icon: FilePlus2 },
       { label: "Import", href: "/import", icon: Upload },
       { label: "Roles", href: "/roles", icon: Briefcase },
+      { label: "Company rules", href: "/company-rules", icon: ListChecks },
     ],
     admin: [{ label: "Admin", href: "/admin", icon: ShieldCheck }],
   };

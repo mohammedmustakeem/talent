@@ -1,11 +1,11 @@
 // Screens import ONLY this file:  import { api } from "@/lib/api"
-// Steps 1 to 9: demo data. From step 12, replace one function at a time with a real call, for example:
-//   listEmployees: () => http<Employee[]>("GET", "/employees"),
-import * as mock from "./mock-api";
+// Every function is a real API call. The AI functions are in lib/api-ai.ts.
 import { aiApi } from "./api-ai";
 import {
   ApiError,
   type Action,
+  type AiUsage,
+  type AuditEvent,
   type Conversation,
   type Correction,
   type DecisionInput,
@@ -48,6 +48,8 @@ const step13 = {
     http<Role>("PUT", `/roles/${e(roleId)}`, { rows }),
   approveRole: (roleId: string) =>
     http<Role>("POST", `/roles/${e(roleId)}/approve`),
+  setNextRole: (roleId: string, nextRoleId: string | null) =>
+    http<null>("PUT", `/roles/${e(roleId)}/next`, { next_role_id: nextRoleId }),
 };
 
 const step14 = {
@@ -69,11 +71,17 @@ const step15 = {
     http<Profile>("POST", "/calibration/decisions", d),
   updateAction: (_employeeId: string, _targetRoleId: string, a: Action) =>
     http<Action>("PUT", `/development/experiments/${e(a.id)}`, a),
-  setInterest: (employeeId: string, targetRoleId: string, interest: Interest) =>
+  setInterest: (employeeId: string, targetRoleId: string, interest: Interest, shared: boolean) =>
     http<Profile>("PUT", `/employees/${e(employeeId)}/interest`, {
       target_role_id: targetRoleId,
       interest,
+      shared,
     }),
 };
 
-export const api = { ...mock, ...auth, ...step12, ...step13, ...step14, ...step15, ...aiApi };
+const step16 = {
+  listAiUsage: () => http<AiUsage[]>("GET", "/ai-usage"),
+  listAudit: () => http<AuditEvent[]>("GET", "/audit"),
+};
+
+export const api = { ...auth, ...step12, ...step13, ...step14, ...step15, ...step16, ...aiApi };

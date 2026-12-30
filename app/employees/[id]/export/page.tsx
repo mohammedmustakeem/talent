@@ -19,10 +19,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 
-function pickDefaultRoleId(roles: Role[], queryRole: string | null): string {
+function pickDefaultRoleId(
+  roles: Role[],
+  queryRole: string | null,
+  currentRoleId: string | undefined
+): string {
   if (queryRole && roles.some((r) => r.id === queryRole)) return queryRole;
-  const rsl = roles.find((r) => r.id === "role_rsl");
-  if (rsl) return rsl.id;
+  const next = roles.find((r) => r.id === currentRoleId)?.next_role_id;
+  if (next && roles.some((r) => r.id === next)) return next;
   const firstApproved = roles.find((r) => r.status === "approved");
   return firstApproved?.id ?? roles[0]?.id ?? "";
 }
@@ -65,12 +69,15 @@ function ExportView({ user }: { user: User }) {
   useEffect(() => {
     let active = true;
     const initialQueryRole = searchParams.get("role");
-    api
-      .listRoles()
-      .then((list) => {
+    Promise.all([api.listRoles(), api.listEmployees()])
+      .then(([list, people]) => {
         if (!active) return;
         setRoles(list);
-        const initialRoleId = pickDefaultRoleId(list, initialQueryRole);
+        const initialRoleId = pickDefaultRoleId(
+          list,
+          initialQueryRole,
+          people.find((x) => x.id === employeeId)?.role_id
+        );
         setSelectedRoleId(initialRoleId);
         if (!initialRoleId) {
           setLoading(false);

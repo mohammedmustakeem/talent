@@ -1,5 +1,5 @@
 import { body, handle } from "@/lib/server/http";
-import { presentSnapshot, type SnapshotRow } from "@/lib/server/present-profile";
+import { getProfile } from "@/lib/ai/service";
 import { ApiError } from "@/lib/types";
 import type { Interest } from "@/lib/types";
 
@@ -8,7 +8,8 @@ type P = { params: Promise<{ id: string }> };
 const INTERESTS = new Set(["interested", "not_now", "undecided"]);
 
 export const PUT = (req: Request, { params }: P) =>
-  handle(async ({ db, user }) => {
+  handle(async (c) => {
+    const { db, user } = c;
     const employeeId = (await params).id;
 
     const { data: emp, error: empErr } = await db
@@ -25,7 +26,7 @@ export const PUT = (req: Request, { params }: P) =>
       throw new ApiError(403, "Only the employee can set this");
     }
 
-    const input = await body<{ target_role_id?: string; interest?: Interest }>(
+    const input = await body<{ target_role_id?: string; interest?: Interest; shared?: boolean }>(
       req
     );
     const targetRoleId = String(input.target_role_id ?? "").trim();
@@ -52,27 +53,11 @@ export const PUT = (req: Request, { params }: P) =>
         employee_id: employeeId,
         target_role_id: targetRoleId,
         interest,
+        shared: input.shared === true, // private until the employee shares it (HC-01)
       },
       { onConflict: "tenant_id,employee_id,target_role_id" }
     );
     if (upErr) throw new Error(upErr.message);
 
-    const { data: snap, error: snapErr } = await db
-      .from("snapshots")
-      .select(
-        "id, tenant_id, employee_id, target_role_id, version, created_at, result"
-      )
-      .eq("tenant_id", user.tenant_id)
-      .eq("employee_id", employeeId)
-      .eq("target_role_id", targetRoleId)
-      .order("version", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (snapErr) throw new Error(snapErr.message);
-    if (!snap) {
-      return { employee_id: employeeId, target_role_id: targetRoleId, interest };
-    }
-
-    return presentSnapshot(db, user, snap as SnapshotRow);
+    return getProfile(c, employeeId, targetRoleId);
   });

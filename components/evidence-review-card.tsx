@@ -89,6 +89,13 @@ export function EvidenceReviewCard({
   const needsSameEventChoice =
     evidence.possible_same_event_id !== null && sameEvent === undefined;
 
+  // Accepting twice changes nothing, so the button is hidden until something is changed.
+  const alreadyAccepted =
+    evidence.review_state === "accepted" &&
+    sameEvent === undefined &&
+    hadAuthority === evidence.had_authority &&
+    hadOpportunity === evidence.had_opportunity;
+
   function openEdit() {
     setAction(evidence.action);
     setOutcome(evidence.outcome ?? "");
@@ -248,6 +255,11 @@ export function EvidenceReviewCard({
               Rationale
             </p>
             <p className="mt-0.5 text-slate-600">{evidence.rationale}</p>
+            {evidence.behaviour_text && (
+              <p className="mt-1 text-slate-500">
+                Fits: {evidence.behaviour_text}
+              </p>
+            )}
           </div>
         </div>
       ) : (
@@ -490,6 +502,12 @@ export function EvidenceReviewCard({
           onClick={(e) => e.stopPropagation()}
           className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-4"
         >
+{alreadyAccepted ? (
+            <span role="status" className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700">
+              <Check className="h-3.5 w-3.5" />
+              Accepted. It now counts.
+            </span>
+          ) : (
           <Button
             type="button"
             size="sm"
@@ -500,6 +518,7 @@ export function EvidenceReviewCard({
             <Check className="h-3.5 w-3.5" />
             <span>{submitting === "accept" ? "Saving..." : "Accept"}</span>
           </Button>
+          )}
           <Button
             type="button"
             size="sm"

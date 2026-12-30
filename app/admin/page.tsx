@@ -16,11 +16,25 @@ import { api } from "@/lib/api";
 import { ApiError } from "@/lib/types";
 import type { AiUsage, AuditEvent, KnowledgeRelease, User } from "@/lib/types";
 import { AuthGuard } from "@/components/auth-guard";
+import { KnowledgeUpload } from "@/components/knowledge-upload";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 
 type AdminTab = "knowledge" | "ai_usage" | "audit";
+
+function formatLocalDateTime(iso: string, withSeconds = false): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  const hh = String(d.getHours()).padStart(2, "0");
+  const min = String(d.getMinutes()).padStart(2, "0");
+  if (!withSeconds) return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
+  const ss = String(d.getSeconds()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd} ${hh}:${min}:${ss}`;
+}
 
 const TABS: {
   id: AdminTab;
@@ -265,6 +279,10 @@ function AdminContent({ user }: { user: User }) {
       )}
 
       {activeTab === "knowledge" && (
+        <KnowledgeUpload onSaved={setReleases} />
+      )}
+
+      {activeTab === "knowledge" && (
         <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
             <div>
@@ -323,7 +341,7 @@ function AdminContent({ user }: { user: User }) {
                     <p className="text-xs text-slate-600">
                       Imported: <strong>{rel.imported}</strong> &middot;
                       Rejected: <strong>{rel.rejected}</strong> &middot; Loaded:{" "}
-                      {rel.loaded_at.slice(0, 16).replace("T", " ")}
+                      {formatLocalDateTime(rel.loaded_at)}
                     </p>
                     {rel.errors.length > 0 && (
                       <ul className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
@@ -385,7 +403,7 @@ function AdminContent({ user }: { user: User }) {
                   {aiUsage.map((row) => (
                     <tr key={row.id}>
                       <td className="whitespace-nowrap px-5 py-3 text-xs text-slate-600">
-                        {row.at.slice(0, 16).replace("T", " ")}
+                        {formatLocalDateTime(row.at)}
                       </td>
                       <td className="px-4 py-3 font-medium text-slate-900">
                         {row.task}
@@ -453,7 +471,7 @@ function AdminContent({ user }: { user: User }) {
                   {audit.map((ev) => (
                     <tr key={ev.id}>
                       <td className="whitespace-nowrap px-5 py-3 text-xs text-slate-600">
-                        {ev.at.slice(0, 19).replace("T", " ")}
+                        {formatLocalDateTime(ev.at, true)}
                       </td>
                       <td className="px-4 py-3 font-medium text-slate-900">
                         {ev.actor}

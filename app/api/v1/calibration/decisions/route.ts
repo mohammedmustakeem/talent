@@ -1,5 +1,5 @@
 import { body, handle } from "@/lib/server/http";
-import { presentSnapshot, type SnapshotRow } from "@/lib/server/present-profile";
+import { getProfile } from "@/lib/ai/service";
 import { ApiError } from "@/lib/types";
 import type { DecisionInput } from "@/lib/types";
 
@@ -10,7 +10,8 @@ function isUuid(x: string): boolean {
 }
 
 export const POST = (req: Request) =>
-  handle(async ({ db, user }) => {
+  handle(async (c) => {
+    const { db, user } = c;
     if (user.role !== "hr") {
       throw new ApiError(403, "You do not have access to this");
     }
@@ -85,5 +86,5 @@ export const POST = (req: Request) =>
     });
     if (auditErr) throw new Error(auditErr.message);
 
-    return presentSnapshot(db, user, snap as SnapshotRow);
+    return getProfile(c, employeeId, snap.target_role_id);
   });

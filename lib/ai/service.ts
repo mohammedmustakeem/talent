@@ -1,12 +1,17 @@
 // Everything the API routes need from the AI side. No web framework code here.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ApiError } from "../types";
-import type { Action, Evidence, EvidenceResponse, Job, KnowledgeRelease, ManualEvidence, Profile, ReviewInput, Role, UserRole } from "../types";
+import type { Action, Audience, CompanyRule, CompanyRuleInput, Evidence, EvidenceResponse, Job, KnowledgeRelease, ManualEvidence, Profile, Report, ReviewInput, Role, UserRole } from "../types";
 import { chooseQuestions, locate, suggestSameEvent } from "./checks";
-import { extractEvidence, NoteTooLong } from "./extract";
+import { companyConfig, ruleProblem } from "./company-rules";
+import { ENABLED_PATTERNS } from "./config";
+import { extractEvidence, linkBehaviours, NoteTooLong } from "./extract";
 import { activeKnowledge, type Knowledge } from "./knowledge";
+import { importMaster, UsedRelease } from "./master";
+import { OWN_SIGNALS, ownGuide, sendRag } from "./own-texts";
 import { callModel, type CallModel } from "./llm";
 import { buildProfile } from "./profile";
+import { buildReport } from "./reports";
 
 export interface AppUser { id: string; tenant_id: string; employee_id: string | null; name: string; role: UserRole }
 /** db = this person's own access (use it for permission checks). admin = full access (use it only after a check). */
@@ -30,6 +35,11 @@ async function allEvidence(admin: SupabaseClient, t: string, employeeId: string)
   const out: Row[] = [];
   for (let from = 0; ; from += 500) { const part = ok<Row[]>(await admin.from("evidence").select(EVIDENCE).eq("tenant_id", t).eq("employee_id", employeeId).order("event_date").order("id").range(from, from + 499)); out.push(...part); if (part.length < 500) return out.map(toEvidence) }
 }
+
+const RULE = "id, title, type, role_id, competency_id, config_id, value, reason, status, created_at, approved_at";
+const approvedRules = async (admin: SupabaseClient, t: string) => ok<CompanyRule[]>(await admin.from("company_rules").select(RULE).eq("tenant_id", t).eq("status", "approved").order("created_at"));
+/** The Master RAG plus this company's own stricter settings. */
+async function knowledgeFor(admin: SupabaseClient, t: string) { const know = await activeKnowledge(admin), rules = await approvedRules(admin, t); return { know, rules, config: companyConfig(know.config, rules) } }
 
 /** Submitted notes of this person that nobody has read yet: the AI is still working, or it failed. */
 async function unreadNotes(admin: SupabaseClient, t: string, employeeId: string): Promise<{ id: string; failed: boolean }[]> {
@@ -59,24 +69,31 @@ export async function runJob(admin: SupabaseClient, jobId: string, call: CallMod
   const job = ok<Row | null>(await admin.from("jobs").update({ status: "running" }).eq("id", jobId).eq("status", "queued").select().maybeSingle()); if (!job) return;
   try {
     const n = ok(await admin.from("conversations").select("*").eq("id", job.conversation_id).single()), t = n.tenant_id;
-    const [emp, roles, know] = [ok(await admin.from("employees").select("name, role_id").eq("tenant_id", t).eq("id", n.employee_id).single()), ok<Row[]>(await admin.from("roles").select("id, title, version, status").eq("tenant_id", t)), await activeKnowledge(admin)];
-    const rows = ok<Row[]>(await admin.from("role_rows").select("role_id, role_version, competency_id").eq("tenant_id", t).eq("relevance", "critical"));
-    const wanted = [...new Set(rows.filter(r => roles.some(x => x.status === "approved" && x.id === r.role_id && x.version === r.role_version)).map(r => r.competency_id as string))].sort();
-    const guides = wanted.flatMap(id => { const k = know.competencies.get(id); if (!k) console.warn(`Competency ${id} is critical but not in the knowledge release`); return k ? [{ id, title: k.title, shows: k.shows, against: k.against }] : [] });
+    const [emp, roles, company] = [ok(await admin.from("employees").select("name, role_id").eq("tenant_id", t).eq("id", n.employee_id).single()), ok<Row[]>(await admin.from("roles").select("id, title, level, version, status, next_role_id").eq("tenant_id", t)), await knowledgeFor(admin, t)], { know, config } = company;
+    const rows = ok<Row[]>(await admin.from("role_rows").select("role_id, role_version, competency_id, expected_level").eq("tenant_id", t).eq("relevance", "critical"));
+    const next = roles.find(x => x.id === emp.role_id)?.next_role_id, live = rows.filter(r => roles.some(x => x.status === "approved" && x.id === r.role_id && x.version === r.role_version));
+    // The level to look for: what the next role asks, else the highest level that any role asks.
+    const level = new Map<string, string>(); for (const r of live) level.set(r.competency_id, [level.get(r.competency_id) ?? "L1", r.expected_level].sort().at(-1)!); for (const r of live.filter(x => x.role_id === next)) level.set(r.competency_id, r.expected_level);
+    const guides = [...level].sort().flatMap(([id, l]) => { if (!sendRag()) { const o = ownGuide(id, l); return o ? [o] : [] } const k = know.competencies.get(id), d = know.diagnosis.get(`${id}-${l}`); if (!k || !d) console.warn(`${id}-${l} is critical but not in the knowledge release`); return k && d ? [{ id, title: k.title, shows: `${k.title}: ${d.expected}. For example: ${d.trial}`, against: d.contrary }] : [] });
     const title = (id: string) => roles.find(x => x.id === id)?.title ?? "", spoken = new Set<string>(n.text.toLowerCase().match(/[\p{L}\p{M}]+/gu) ?? []);
     const team = ok<Row[]>(await admin.from("employees").select("name, role_id").eq("tenant_id", t).eq("manager_id", n.employee_id)); // direct reports, and of those only the ones named in the note
     const people = team.filter(p => spoken.has(p.name.toLowerCase().split(" ")[0])).map(p => ({ name: p.name, role: title(p.role_id), reports_to_person: true }));
-    const { result, calls } = await extractEvidence({ text: n.text, date: n.date, author_role: n.author_role }, { name: emp.name, role: title(emp.role_id) }, people, guides, call, know.config);
-    if (calls.length) ok(await admin.from("ai_usage").insert(calls.map(x => ({ tenant_id: t, task: "evidence_extraction", model: x.model ?? process.env.AI_MODEL ?? "none", input_tokens: x.input_tokens ?? 0, output_tokens: x.output_tokens ?? 0, cost_usd: x.cost_usd ?? 0, latency_ms: x.latency_ms, ok: x.ok }))));
+    const { result, calls } = await extractEvidence({ text: n.text, date: n.date, author_role: n.author_role }, { name: emp.name, role: title(emp.role_id) }, people, guides, call, config);
+    const rag = sendRag(); // without permission: only the pattern signals, in our own words
+    const options = (result?.items ?? []).map(x => ({ behaviours: !rag ? [] : (know.behavioursOf.get(`${x.competency_id}-${level.get(x.competency_id)}`) ?? []).map(b => ({ id: b.id, text: b.observable })), signals: know.patterns.filter(p => ENABLED_PATTERNS.includes(p.pattern_id) && p.competency_ids.includes(x.competency_id)).flatMap(p => [...p.required_signal_ids, ...p.counter_signal_ids]).map(id => ({ id, text: (rag ? know.signals.get(id)?.description : OWN_SIGNALS[id]) ?? "" })).filter(x => x.text) }));
+    const linked = await linkBehaviours(result?.items ?? [], options, call);
+    result?.items.forEach((x, i) => Object.assign(x, linked.links[i]));
+    const used = [...calls.map(x => ({ ...x, task: "evidence_extraction" })), ...(linked.call ? [{ ...linked.call, task: "behaviour_link" }] : [])];
+    if (used.length) ok(await admin.from("ai_usage").insert(used.map(x => ({ tenant_id: t, task: x.task, model: x.model ?? process.env.AI_MODEL ?? "none", input_tokens: x.input_tokens ?? 0, output_tokens: x.output_tokens ?? 0, cost_usd: x.cost_usd ?? 0, latency_ms: x.latency_ms, ok: x.ok }))));
     if (!result) throw new Error(calls.at(-1)?.error ?? "The AI reply was not usable");
     if (result.rejected.length) console.warn(`Job ${jobId}: rejected ${result.rejected.map(r => r.reason).join("; ")}`);
     const existing = await allEvidence(admin, t, n.employee_id), ids = new Map<string, string>();
     const items = result.items.map(x => { // one incident in one note is one event, even if it shows several competencies
       const k = `${x.event_date}|${x.excerpt}|${x.action}`; if (!ids.has(k)) ids.set(k, crypto.randomUUID());
-      return { ...x, tenant_id: t, employee_id: n.employee_id, conversation_id: n.id, event_id: ids.get(k), possible_same_event_id: suggestSameEvent(x, existing, know.config) };
+      return { ...x, tenant_id: t, employee_id: n.employee_id, conversation_id: n.id, event_id: ids.get(k), possible_same_event_id: suggestSameEvent(x, existing, config) };
     });
     if (items.length) ok(await admin.from("evidence").insert(items));
-    const questions = chooseQuestions(result, know.nudges, know.config);
+    const questions = chooseQuestions(result, know.nudges, config);
     if (questions.length) ok(await admin.from("questions").insert(questions.map(q => ({ tenant_id: t, conversation_id: n.id, text: q.text }))));
     ok(await admin.from("jobs").update({ status: "done" }).eq("id", jobId));
   } catch (e) { console.error(`Job ${jobId}:`, e); await admin.from("jobs").update({ status: "failed", error: e instanceof NoteTooLong ? e.message : FAILED }).eq("id", jobId) }
@@ -92,7 +109,8 @@ export async function getEvidence(c: AiContext, conversationId: string): Promise
   const n = await note(c, conversationId);
   const list = ok<Row[]>(await c.db.from("evidence").select(EVIDENCE).eq("conversation_id", n.id).order("event_date").order("id")), q = ok<Row[]>(await c.db.from("questions").select("id, text").eq("conversation_id", n.id).is("answer", null).eq("skipped", false)), a = ok<Row[]>(await c.db.from("questions").select("text, answer").eq("conversation_id", n.id).not("answer", "is", null));
   const unread = n.status === "submitted" && (await unreadNotes(c.admin, n.tenant_id, n.employee_id)).some(x => x.id === n.id && x.failed);
-  return { conversation_id: n.id, evidence: list.map(toEvidence), questions: q.map(x => ({ id: x.id, text: x.text, can_skip: true })), answers: a.map(x => ({ question: x.text, answer: x.answer })), unread };
+  const know = await activeKnowledge(c.admin);
+  return { conversation_id: n.id, evidence: list.map(toEvidence).map(e => ({ ...e, behaviour_text: e.behaviour_id ? know.behaviours.get(e.behaviour_id)?.observable ?? null : null })), questions: q.map(x => ({ id: x.id, text: x.text, can_skip: true })), answers: a.map(x => ({ question: x.text, answer: x.answer })), unread };
 }
 export async function answerQuestion(c: AiContext, conversationId: string, questionId: string, answer: string | null) {
   const n = await note(c, conversationId), a = typeof answer === "string" && answer.trim() ? answer.trim() : null;
@@ -134,6 +152,9 @@ export async function reviewEvidence(c: AiContext, evidenceId: string, input: Re
     if (x.direction !== undefined) set.direction = ["supporting", "contrary"].includes(x.direction) ? x.direction : fail(400, "Unknown direction");
     if (x.observed_level !== undefined) set.observed_level = x.observed_level === null || ["L1", "L2", "L3", "L4"].includes(x.observed_level) ? x.observed_level : fail(400, "Unknown level");
     for (const f of ["had_authority", "had_opportunity"] as const) if (x[f] !== undefined) set[f] = x[f] === null || typeof x[f] === "boolean" ? x[f] : fail(400, "Choose yes, no or unknown");
+    if (x.behaviour_id !== undefined) { const b = x.behaviour_id === null ? null : (await activeKnowledge(c.admin)).behaviours.get(x.behaviour_id); if (b === undefined || (b && !b.id.startsWith(`${x.competency_id ?? e.competency_id}-`))) fail(400, "This behaviour does not belong to the competency"); set.behaviour_id = x.behaviour_id }
+    else if (x.competency_id !== undefined && x.competency_id !== e.competency_id) { set.behaviour_id = null; set.signal_ids = [] } // the old link no longer fits
+    if (x.direction !== undefined && x.direction !== e.direction) set.signal_ids = [];
     if (x.competency_id !== undefined) { if (!ok<Row[]>(await c.db.from("role_rows").select("competency_id").eq("competency_id", x.competency_id).limit(1)).length) fail(400, "Unknown competency"); set.competency_id = x.competency_id }
   }
   if (input.same_event !== undefined && e.possible_same_event_id) { if (input.same_event) set.event_id = e.possible_same_event_id; set.possible_same_event_id = null }
@@ -151,10 +172,10 @@ const latestRow = async (admin: SupabaseClient, t: string, e: string, r: string)
 const toAction = (a: Row): Action => ({ id: a.id, version: a.version, text: a.text, owner: a.owner, sponsor: a.sponsor, review_date: a.review_date, proof: a.proof });
 
 async function compute(admin: SupabaseClient, t: string, emp: Row, roleId: string, previous: Profile | null, reason: string | null): Promise<Profile> {
-  const [target, current, know] = [await loadRole(admin, t, roleId), await loadRole(admin, t, emp.role_id), await activeKnowledge(admin)];
+  const [target, current, { know, rules, config }] = [await loadRole(admin, t, roleId), await loadRole(admin, t, emp.role_id), await knowledgeFor(admin, t)];
   const evidence = await allEvidence(admin, t, emp.id);
   const pre = ok<Row[]>(await admin.from("role_prerequisites").select("id, title").eq("tenant_id", t).eq("role_id", roleId)), have = ok<Row[]>(await admin.from("employee_prerequisites").select("prerequisite_id, state").eq("tenant_id", t).eq("employee_id", emp.id).eq("role_id", roleId));
-  return buildProfile({ snapshot_id: "", now: new Date().toISOString(), employee: { id: emp.id, name: emp.name }, current_role: current, target_role: target, evidence, patterns: know.patterns, config: know.config, anchors: know.anchors, previous, change_reason: reason,
+  return buildProfile({ snapshot_id: "", now: new Date().toISOString(), employee: { id: emp.id, name: emp.name }, current_role: current, target_role: target, evidence, know, rules, config, previous, change_reason: reason,
     prerequisites: pre.map(p => ({ id: p.id, title: p.title, state: have.find(h => h.prerequisite_id === p.id)?.state ?? "unknown" })), coverage_complete: true, // unread notes are handled in getProfile, so they never create a version
     interest: null, next_action: null, panel_notes: null });
 }
@@ -187,7 +208,7 @@ async function planAction(admin: SupabaseClient, t: string, emp: Row, roleId: st
   const r = ["shortfall", "disputed", "no_opportunity", "insufficient_evidence"].map(s => now.requirements.find(x => x.status === s)).find(Boolean); if (!r) return old ? toAction(old) : null;
   const boss = emp.manager_id ? ok<Row | null>(await admin.from("employees").select("name").eq("tenant_id", t).eq("id", emp.manager_id).maybeSingle())?.name : null, manager = boss ?? "HR";
   const dev = know.development.get(`${r.competency_id}-${r.expected_level}`); // the approved library comes first (FR-26)
-  const plan = { shortfall: [dev?.stretch ?? `Practise this in the next live assignment: ${r.title}.`, emp.name, manager], no_opportunity: decidedBy ? [`Agree with ${decidedBy} how this decision is covered in time, or who may take it: ${r.title}.`, decidedBy, manager] : [`Confirm who can give the authority for this work: ${r.title}.`, manager, "HR"], disputed: [`Resolve the conflicting accounts about: ${r.title}.`, manager, "HR"], insufficient_evidence: [dev?.stretch ?? `Agree one real assignment that can show this: ${r.title}.`, emp.name, manager], met: ["", "", ""] }[r.status];
+  const plan = { shortfall: [dev ? `${dev.assignment}.` : `Practise this in the next live assignment: ${r.title}.`, emp.name, manager], no_opportunity: decidedBy ? [`Agree with ${decidedBy} how this decision is covered in time, or who may take it: ${r.title}.`, decidedBy, manager] : [`Confirm who can give the authority for this work: ${r.title}.`, manager, "HR"], disputed: [`Resolve the conflicting accounts about: ${r.title}.`, manager, "HR"], insufficient_evidence: [dev ? `${dev.assignment}.` : `Agree one real assignment that can show this: ${r.title}.`, emp.name, manager], met: ["", "", ""] }[r.status];
   const row = { tenant_id: t, employee_id: emp.id, target_role_id: roleId, text: plan[0], owner: plan[1], sponsor: plan[2], review_date: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10), proof: ["shortfall", "insufficient_evidence"].includes(r.status) && dev ? dev.proof : "Existing work records from two separate occasions" };
   return toAction(ok(old ? await admin.from("actions").update({ ...row, version: old.version + 1 }).eq("id", old.id).select().single() : await admin.from("actions").insert(row).select().single()));
 }
@@ -196,21 +217,23 @@ async function planAction(admin: SupabaseClient, t: string, emp: Row, roleId: st
 async function present(c: AiContext, rows: Row[], employeeId: string, roleId: string): Promise<Profile[]> {
   const t = c.user.tenant_id, of = (q: any) => q.eq("tenant_id", t).eq("employee_id", employeeId).eq("target_role_id", roleId);
   const decisions = rows.length ? ok<Row[]>(await c.admin.from("decisions").select("snapshot_id, decision").in("snapshot_id", rows.map(r => r.id)).order("created_at")) : [];
-  const interest = ok<Row | null>(await of(c.admin.from("interests").select("interest")).maybeSingle())?.interest ?? null, action = ok<Row | null>(await of(c.admin.from("actions").select("*")).maybeSingle());
+  const interest = ok<Row | null>(await of(c.admin.from("interests").select("interest, shared")).maybeSingle()), action = ok<Row | null>(await of(c.admin.from("actions").select("*")).maybeSingle());
+  const isSelf = c.user.employee_id === employeeId; // interest is private until shared (HC-01); patterns are for reviewers only (D07)
   const notes = c.user.role === "hr" ? ok<Row[]>(await of(c.db.from("panel_notes").select("text")).order("created_at")).map(n => n.text).join("\n") || null : undefined; // other roles never receive this field
   return rows.map((r, i) => {
     const { panel_notes: _p, ...p } = r.result as Profile, d = decisions.filter(x => x.snapshot_id === r.id).at(-1)?.decision as string | undefined;
     return { ...p, snapshot_id: r.id, version: r.version, created_at: r.created_at, result_state: (({ approve: "approved", revise: "provisional", reject: "rejected", defer: "deferred" } as const)[d as "approve"]) ?? "provisional",
-      employee_interest: interest, next_action: i === 0 && action ? toAction(action) : p.next_action, ...(notes === undefined ? {} : { panel_notes: notes }) };
+      employee_interest: isSelf || interest?.shared ? interest?.interest ?? null : null, interest_shared: interest?.shared ?? false, patterns: c.user.role === "employee" ? [] : p.patterns, next_action: i === 0 && action ? toAction(action) : p.next_action, ...(notes === undefined ? {} : { panel_notes: notes }) };
   });
 }
 export async function getProfile(c: AiContext, employeeId: string, roleId: string): Promise<Profile> {
   const emp = await person(c, employeeId), t = c.user.tenant_id, target = await loadRole(c.admin, t, roleId), approved = target.status === "approved"; let row = await latestRow(c.admin, t, employeeId, roleId);
-  if (approved && (!row || row.result.target_role.version !== target.version)) {
+  const isNext = ok<Row | null>(await c.admin.from("roles").select("next_role_id").eq("tenant_id", t).eq("id", emp.role_id).maybeSingle())?.next_role_id === roleId, exploring = !row && c.user.employee_id === employeeId && !isNext && roleId !== emp.role_id; // looking at other roles leaves no trace (HC-01)
+  if (!exploring && approved && (!row || row.result.target_role.version !== target.version)) {
     const any = ok<Row[]>(await c.admin.from("evidence").select("id").eq("tenant_id", t).eq("employee_id", employeeId).eq("review_state", "accepted").limit(1));
     if (row || any.length) row = await recalculate(c.admin, t, employeeId, roleId, "Role requirements changed");
   }
-  if (!row) { const p = await compute(c.admin, t, emp, roleId, null, null); row = { id: `empty_${employeeId}_${roleId}`, version: 0, created_at: p.created_at, result: p }; const { panel_notes: _p, ...rest } = p; return { ...rest, snapshot_id: row.id, version: 0, ...(c.user.role === "hr" ? { panel_notes: null } : {}) } }
+  if (!row) { const p = await compute(c.admin, t, emp, roleId, null, null); row = { id: `empty_${employeeId}_${roleId}`, version: 0, created_at: p.created_at, result: p }; const { panel_notes: _p, ...rest } = p; return { ...rest, snapshot_id: row.id, version: 0, patterns: c.user.role === "employee" ? [] : p.patterns, ...(c.user.role === "hr" ? { panel_notes: null } : {}) } }
   const [p] = await present(c, [row], employeeId, roleId), unread = await unreadNotes(c.admin, t, employeeId);
   // A confident answer must not hide a note that nobody has read (AR-14). The saved version stays as it is.
   if (approved && unread.length && p.readiness) p.readiness = { ...p.readiness, status: "cannot_determine", main_reason: unread.some(x => x.failed) ? "Incomplete coverage: a submitted note could not be read. Retry it, or record its evidence by hand." : "Incomplete coverage: a new note is still being read.", what_would_change_this: "Finish reading every submitted note." };
@@ -233,11 +256,70 @@ export async function resolveCorrection(c: AiContext, correctionId: string, acce
 }
 
 // ---------- Knowledge ----------
-export async function listReleases(c: AiContext): Promise<KnowledgeRelease[]> { need(c, "admin"); return ok(await c.admin.from("knowledge_releases").select("id, status, imported, rejected, errors, loaded_at").order("loaded_at", { ascending: false })) }
+export async function listReleases(c: AiContext): Promise<KnowledgeRelease[]> { need(c, "admin"); return ok(await c.admin.from("knowledge_releases").select("id, status, imported, rejected, errors, loaded_at, production_enabled, report").order("loaded_at", { ascending: false })) }
 export async function activateRelease(c: AiContext, id: string) {
   need(c, "admin"); const r = ok<Row | null>(await c.admin.from("knowledge_releases").select("rejected").eq("id", id).maybeSingle()) ?? fail(404, "Release not found"); if (r.rejected) fail(400, "Fix rejected records first");
   ok(await c.admin.rpc("activate_release", { rid: id })); await log(c, "activate_release", id); return listReleases(c);
 }
 export async function rollbackRelease(c: AiContext) {
   need(c, "admin"); const p = ok<Row | null>(await c.admin.from("knowledge_releases").select("id").eq("status", "previous").order("activated_at", { ascending: false }).limit(1).maybeSingle()) ?? fail(400, "There is no earlier release"); return activateRelease(c, p.id);
+}
+/** Upload from the Admin screen. The release is only staged; activating it is a separate step. */
+export async function uploadRelease(c: AiContext, master: string, manifest: string): Promise<KnowledgeRelease[]> {
+  need(c, "admin"); if (typeof master !== "string" || typeof manifest !== "string") fail(400, "Choose Master.json and Manifest.json");
+  let r; try { r = await importMaster(c.admin, master, manifest) } catch (e) { if (e instanceof UsedRelease) fail(409, e.message); throw e }
+  if (!r.release) fail(400, r.errors[0]); await log(c, "upload_release", r.release); return listReleases(c);
+}
+export async function listCompetencies(c: AiContext): Promise<{ id: string; title: string }[]> { need(c, "hr", "manager"); return [...(await activeKnowledge(c.admin)).competencies].map(([id, x]) => ({ id, title: x.title })) }
+
+// ---------- Company rules ----------
+export async function listCompanyRules(c: AiContext): Promise<CompanyRule[]> { need(c, "hr"); return ok(await c.db.from("company_rules").select(RULE).order("created_at", { ascending: false })) }
+export async function createCompanyRule(c: AiContext, x: CompanyRuleInput): Promise<CompanyRule> {
+  need(c, "hr"); const t = c.user.tenant_id, text = (v: unknown) => (v === null || v === undefined || String(v).trim() === "" ? null : String(v).trim().slice(0, 500));
+  const row = { title: text(x?.title) ?? "", type: x?.type, role_id: text(x?.role_id), competency_id: text(x?.competency_id), config_id: x?.type === "setting" ? text(x?.config_id) : null, value: ["manual", "needs_outcome"].includes(x?.type) ? null : text(x?.value), reason: text(x?.reason) ?? "" };
+  const problem = ruleProblem(row); if (problem) fail(400, problem);
+  if (row.role_id) await loadRole(c.admin, t, row.role_id); if (row.competency_id && !(await activeKnowledge(c.admin)).competencies.has(row.competency_id)) fail(400, "Unknown competency");
+  const saved = ok<Row>(await c.admin.from("company_rules").insert({ ...row, tenant_id: t, created_by: c.user.id }).select(RULE).single()); await log(c, "create_company_rule", `${saved.id}: ${row.title}`); return saved as CompanyRule;
+}
+/** Approve or retire. A used rule is never edited: retire it and make a new one, so old results stay explainable. */
+export async function setCompanyRule(c: AiContext, id: string, to: "approved" | "retired"): Promise<CompanyRule[]> {
+  need(c, "hr"); if (!["approved", "retired"].includes(to)) fail(400, "Choose approve or retire"); const t = c.user.tenant_id, now = new Date().toISOString();
+  const r = ok<Row | null>(await c.admin.from("company_rules").update(to === "approved" ? { status: to, approved_by: c.user.id, approved_at: now } : { status: to, retired_at: now }).eq("tenant_id", t).eq("id", uuid(id, "Rule")).in("status", to === "approved" ? ["draft"] : ["draft", "approved"]).select().maybeSingle()) ?? fail(409, "This rule was already changed. Reload and try again.");
+  if (r.type === "manual") { // a person confirms it for each employee, so it works like a prerequisite of the role
+    if (to === "approved") ok(await c.admin.from("role_prerequisites").insert({ tenant_id: t, role_id: r.role_id, id: `rule_${r.id}`, title: r.title }));
+    else { ok(await c.admin.from("employee_prerequisites").delete().eq("tenant_id", t).eq("prerequisite_id", `rule_${r.id}`)); ok(await c.admin.from("role_prerequisites").delete().eq("tenant_id", t).eq("id", `rule_${r.id}`)) }
+  }
+  await log(c, to === "approved" ? "approve_company_rule" : "retire_company_rule", `${r.id}: ${r.title}`);
+  let q = c.admin.from("snapshots").select("employee_id, target_role_id").eq("tenant_id", t).order("id"); if (r.role_id) q = q.eq("target_role_id", r.role_id);
+  const pairs = new Set<string>(); for (let from = 0; ; from += 1000) { const part = ok<Row[]>(await q.range(from, from + 999)); part.forEach(x => pairs.add(JSON.stringify([x.employee_id, x.target_role_id]))); if (part.length < 1000) break }
+  for (const p of pairs) { const [e, role] = JSON.parse(p) as [string, string]; await recalculate(c.admin, t, e, role, `Company rule ${to}: ${r.title}`) }
+  return listCompanyRules(c);
+}
+/** HR confirms a prerequisite or a manual company condition for one person. */
+export async function setPrerequisite(c: AiContext, employeeId: string, roleId: string, prerequisiteId: string, state: "met" | "not_met" | "unknown") {
+  need(c, "hr"); await person(c, employeeId); if (!["met", "not_met", "unknown"].includes(state)) fail(400, "Choose met, not met or unknown"); const t = c.user.tenant_id;
+  const p = ok<Row | null>(await c.admin.from("role_prerequisites").select("title").eq("tenant_id", t).eq("role_id", roleId).eq("id", prerequisiteId).maybeSingle()) ?? fail(404, "Condition not found");
+  ok(await c.admin.from("employee_prerequisites").upsert({ tenant_id: t, employee_id: employeeId, role_id: roleId, prerequisite_id: prerequisiteId, state })); await log(c, "set_prerequisite", `${employeeId}: ${p.title} = ${state}`);
+  await recalculate(c.admin, t, employeeId, roleId, `${p.title}: ${state.replace("_", " ")}`); return listPrerequisites(c, employeeId, roleId);
+}
+export async function listPrerequisites(c: AiContext, employeeId: string, roleId: string): Promise<{ id: string; title: string; state: string }[]> {
+  need(c, "hr"); await person(c, employeeId); const t = c.user.tenant_id, have = ok<Row[]>(await c.admin.from("employee_prerequisites").select("prerequisite_id, state").eq("tenant_id", t).eq("employee_id", employeeId).eq("role_id", roleId));
+  return ok<Row[]>(await c.admin.from("role_prerequisites").select("id, title").eq("tenant_id", t).eq("role_id", roleId).order("id")).map(p => ({ id: p.id, title: p.title, state: have.find(h => h.prerequisite_id === p.id)?.state ?? "unknown" }));
+}
+/** A new role with the 48 proposed rows of the Master RAG for its level. HR edits and approves it before it counts. */
+export async function proposeRole(c: AiContext, x: { title: string; function: string; level: Role["level"] }): Promise<Role> {
+  need(c, "hr"); const title = x?.title?.trim(), fn = x?.function?.trim(), t = c.user.tenant_id, know = await activeKnowledge(c.admin), seeds = know.seeds.get(`GEN-${x?.level}`); if (!title || !fn) fail(400, "Give the role a title and a function"); if (!seeds) return fail(400, "Choose a level from L1 to L4");
+  const id = `role_${crypto.randomUUID().slice(0, 8)}`; ok(await c.admin.from("roles").insert({ id, tenant_id: t, title, function: fn, level: x.level }));
+  ok(await c.admin.from("role_rows").insert(seeds.map(s => ({ tenant_id: t, role_id: id, role_version: 1, competency_id: s.competency_id, title: know.competencies.get(s.competency_id)!.title, relevance: s.relevance, expected_level: s.expected_anchor_id?.split("-")[1] ?? x.level, expected_consistency: s.expected_consistency ?? 3 }))));
+  await log(c, "propose_role", title); return loadRole(c.admin, t, id);
+}
+
+// ---------- Reports ----------
+/** One assessment, three readers. Without a target role the report speaks about the current job only (ENG-31). */
+export async function getReport(c: AiContext, employeeId: string, audience: Audience, targetRoleId: string | null): Promise<Report> {
+  const emp = await person(c, employeeId), self = c.user.employee_id === employeeId;
+  if (!["employee", "manager", "chro"].includes(audience)) fail(400, "Unknown report"); if (audience === "chro") need(c, "hr"); if (audience === "manager" && (self || !["manager", "hr"].includes(c.user.role))) fail(403, "This report is for the manager"); if (audience === "employee" && !self && c.user.role !== "hr") fail(403, "This report belongs to the employee");
+  const p = await getProfile(c, employeeId, targetRoleId ?? emp.role_id); if (!p.target_role_approved) fail(409, "This role is not approved yet, so there is no report");
+  const boss = emp.manager_id ? ok<Row | null>(await c.admin.from("employees").select("name").eq("tenant_id", c.user.tenant_id).eq("id", emp.manager_id).maybeSingle())?.name : null;
+  return buildReport(p, await activeKnowledge(c.admin), audience, targetRoleId !== null && targetRoleId !== emp.role_id, boss ?? "HR");
 }

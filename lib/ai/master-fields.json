@@ -1,0 +1,346 @@
+{
+"Competencies": [
+"definition",
+"id",
+"name",
+"pillar",
+"status",
+"version"
+],
+"Level anchors": [
+"behavior",
+"competency_id",
+"evidence_standard",
+"id",
+"level"
+],
+"Development": [
+"assignment",
+"competency_id",
+"id",
+"proof",
+"scope",
+"target_level",
+"type"
+],
+"Nudges": [
+"competency_id",
+"question",
+"trigger"
+],
+"Potential links": [
+"competency_id",
+"dimension_id",
+"guardrail",
+"relationship"
+],
+"Potential behaviors": [
+"behavior",
+"dimension",
+"example",
+"id",
+"positive evidence",
+"probe",
+"targeted question"
+],
+"Functional skills": [
+"alternative",
+"check",
+"client_fields",
+"evidence prompt",
+"explanation_pair",
+"function",
+"id",
+"rule",
+"sample",
+"scope",
+"scope_checks",
+"skill",
+"trial"
+],
+"Ratings": [
+"code",
+"label",
+"rule"
+],
+"Potential rules": [
+"dimension",
+"output",
+"rule"
+],
+"Routing": [
+"request",
+"route",
+"rule"
+],
+"Evidence schema": [
+"field",
+"rule",
+"type"
+],
+"Talent rules": [
+"output",
+"rule"
+],
+"Read me": [
+"instruction",
+"topic"
+],
+"Intelligence patterns": [
+"competency_ids",
+"counter_signal_ids",
+"direction",
+"expected_scope_max",
+"expected_scope_min",
+"family",
+"min_distinct_dates",
+"min_distinct_events",
+"pattern_id",
+"potential_behavior_candidates",
+"required_signal_ids",
+"role_view",
+"rule_ref",
+"status",
+"title",
+"version"
+],
+"Pattern signals": [
+"competency_ids",
+"description",
+"evidence_requirement",
+"pattern_id",
+"signal_id",
+"signal_type"
+],
+"Pattern guidance": [
+"conditional_failure",
+"development_experiment",
+"interpretation",
+"owner_validation",
+"pattern_id",
+"proof_30_60_90",
+"source",
+"success_condition",
+"targeted_question"
+],
+"Policy config": [
+"change_control",
+"config_id",
+"default_value",
+"key",
+"rule",
+"status",
+"unit",
+"version"
+],
+"Engine rules": [
+"condition",
+"frs_ref",
+"guardrail",
+"output",
+"rule_id",
+"stage",
+"status",
+"version"
+],
+"Evidence quality": [
+"impact",
+"label",
+"quality_id",
+"rule"
+],
+"Trajectory rules": [
+"guardrail",
+"label",
+"output",
+"trajectory_id",
+"trigger"
+],
+"Outlook rules": [
+"human_gate",
+"label",
+"outlook_id",
+"output",
+"trigger",
+"view"
+],
+"Role seed expectations": [
+"competency_id",
+"expected_anchor_id",
+"expected_consistency",
+"leadership_level",
+"reason",
+"relevance",
+"status",
+"template_id"
+],
+"Role scope rules": [
+"evidence_to_propose",
+"not_enough",
+"role_seed_template",
+"rule_id",
+"scope"
+],
+"Intelligence schema": [
+"entity",
+"field",
+"meaning",
+"required",
+"type"
+],
+"Potential context rules detail": [
+"behavior_candidates",
+"competency_id",
+"desire_policy",
+"link_policy",
+"status"
+],
+"Routing rules detail": [
+"LLM",
+"input",
+"route",
+"route_id",
+"rule"
+],
+"Behaviours": [
+"anchor_id",
+"change_to_try",
+"classification",
+"critical_only_if_role_approved",
+"diagnostic_id",
+"evidence_check",
+"id",
+"observable",
+"proof",
+"status",
+"work_test"
+],
+"Diagnosis": [
+"above",
+"action_ids",
+"alternative",
+"below",
+"client_check",
+"competency",
+"contrary",
+"evidence_check",
+"expected",
+"explanation_pair",
+"false_signal",
+"focus",
+"id",
+"nearby_patterns_only",
+"patterns",
+"potential",
+"practice",
+"probe",
+"scope_test",
+"sponsor",
+"success",
+"trial"
+],
+"Risk families": [
+"check",
+"family",
+"signal"
+],
+"Development routes": [
+"cause",
+"choice",
+"manager",
+"proof"
+],
+"Decisions": [
+"id",
+"reference",
+"rule"
+],
+"Delivery policy": [
+"choices",
+"continuous",
+"employee",
+"frs",
+"functional_leadership_guidance",
+"human_required",
+"preference",
+"priority_limit",
+"privacy",
+"probabilities",
+"quarterly_review",
+"question_limit",
+"retrieval",
+"review_windows",
+"weighting"
+],
+"Report contract": [
+"required",
+"section"
+],
+"Finding rules": [
+"respond",
+"state",
+"when"
+],
+"Research": [
+"application",
+"authors",
+"finding",
+"id",
+"kind",
+"limit",
+"topic",
+"url"
+],
+"Competing explanations": [
+"basis",
+"comparison",
+"context_hypothesis",
+"id",
+"later_criterion",
+"leading_observation",
+"research",
+"work_hypothesis"
+],
+"Action tests": [
+"authority_check",
+"check_result",
+"comparison",
+"context_counter",
+"context_support",
+"id",
+"pair",
+"state",
+"step_to_check",
+"work_counter",
+"work_support"
+],
+"Explanation policy": [
+"checks",
+"guards",
+"id",
+"sources",
+"states"
+],
+"Outcome protocol": [
+"excluded",
+"fields",
+"id",
+"learning",
+"research"
+],
+"Potential safeguards": [
+"dimension",
+"refs",
+"rule"
+],
+"Additional context checks": [
+"counter",
+"hypothesis",
+"id",
+"owner",
+"pair",
+"refs",
+"support",
+"test"
+]
+}
