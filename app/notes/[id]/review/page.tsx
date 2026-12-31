@@ -12,9 +12,16 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { ApiError } from "@/lib/types";
-import type { Conversation, Evidence, ReviewInput, User } from "@/lib/types";
+import type {
+  Conversation,
+  Evidence,
+  EvidenceResponse,
+  ReviewInput,
+  User,
+} from "@/lib/types";
 import { AuthGuard } from "@/components/auth-guard";
 import { EvidenceReviewCard } from "@/components/evidence-review-card";
+import { AnswersBox, UnreadNoteForm } from "@/components/unread-note";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
@@ -73,20 +80,33 @@ function ReviewContent({ user }: { user: User }) {
 
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [evidence, setEvidence] = useState<Evidence[]>([]);
+  const [answers, setAnswers] = useState<EvidenceResponse["answers"]>([]);
+  const [unread, setUnread] = useState(false);
+  const [competencies, setCompetencies] = useState<
+    { id: string; title: string }[]
+  >([]);
   const [selectedEvidenceId, setSelectedEvidenceId] = useState<string | null>(
     null
   );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const isReviewerRole = user.role === "manager" || user.role === "hr";
+
   const loadData = useCallback(async () => {
     try {
-      const [conv, evRes] = await Promise.all([
+      const [conv, evRes, compList] = await Promise.all([
         api.getConversation(conversationId),
         api.getEvidence(conversationId),
+        isReviewerRole
+          ? api.listCompetencies().catch(() => [])
+          : Promise.resolve([]),
       ]);
       setConversation(conv);
       setEvidence(evRes.evidence);
+      setAnswers(evRes.answers ?? []);
+      setUnread(Boolean(evRes.unread));
+      setCompetencies(compList);
       setSelectedEvidenceId((prev) =>
         prev && evRes.evidence.some((e) => e.id === prev)
           ? prev
@@ -102,18 +122,24 @@ function ReviewContent({ user }: { user: User }) {
     } finally {
       setLoading(false);
     }
-  }, [conversationId]);
+  }, [conversationId, isReviewerRole]);
 
   useEffect(() => {
     let active = true;
     Promise.all([
       api.getConversation(conversationId),
       api.getEvidence(conversationId),
+      isReviewerRole
+        ? api.listCompetencies().catch(() => [])
+        : Promise.resolve([]),
     ])
-      .then(([conv, evRes]) => {
+      .then(([conv, evRes, compList]) => {
         if (!active) return;
         setConversation(conv);
         setEvidence(evRes.evidence);
+        setAnswers(evRes.answers ?? []);
+        setUnread(Boolean(evRes.unread));
+        setCompetencies(compList);
         setSelectedEvidenceId(evRes.evidence[0]?.id ?? null);
         setError(null);
       })
@@ -132,7 +158,7 @@ function ReviewContent({ user }: { user: User }) {
     return () => {
       active = false;
     };
-  }, [conversationId]);
+  }, [conversationId, isReviewerRole]);
 
   async function handleReview(evidenceId: string, input: ReviewInput) {
     const updated = await api.reviewEvidence(evidenceId, input);
@@ -298,15 +324,29 @@ function ReviewContent({ user }: { user: User }) {
             </span>
           </div>
 
+          <AnswersBox answers={answers} />
+
+          {unread && canReview && (
+            <UnreadNoteForm
+              conversationId={conversation.id}
+              noteDate={conversation.date}
+              competencies={competencies}
+              onSaved={() => void loadData()}
+            />
+          )}
+
           {evidence.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 bg-white p-8 text-center shadow-xs">
-              <p className="text-sm font-medium text-slate-700">
-                No evidence items for this note yet
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                Evidence cards appear once the submitted note has been analyzed.
-              </p>
-            </div>
+            !(unread && canReview) && (
+              <div className="rounded-xl border border-slate-200 bg-white p-8 text-center shadow-xs">
+                <p className="text-sm font-medium text-slate-700">
+                  No evidence items for this note yet
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Evidence cards appear once the submitted note has been
+                  analyzed.
+                </p>
+              </div>
+            )
           ) : (
             <div className="space-y-4">
               {evidence.map((ev) => (

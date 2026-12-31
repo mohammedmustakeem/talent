@@ -17,7 +17,7 @@ export function NextRoleSelect({ role }: { role: Role }) {
   return (
     <label className="block rounded-xl border border-slate-200 bg-white p-5 text-sm font-medium text-slate-800 shadow-xs">
       Normal next role after {role.title}
-      <select value={value} onChange={(e) => void save(e.target.value)} className="mt-2 block h-10 w-full max-w-md rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900">
+      <select value={value} onChange={(e) => void save(e.target.value)} className="mt-2 block h-11 w-full max-w-md rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm leading-normal text-slate-900">
         <option value="">None</option>
         {roles.map((r) => <option key={r.id} value={r.id}>{r.title} ({r.level})</option>)}
       </select>

@@ -433,7 +433,7 @@ export function EvidenceReviewCard({
           <div>
             <p className="text-sm font-medium text-slate-900">Same event?</p>
             <p className="text-xs text-slate-600">
-              Matches possible earlier event ({evidence.possible_same_event_id})
+              Matches a possible earlier event for this person
               {needsSameEventChoice && " — select Yes or No to enable Accept"}
             </p>
           </div>

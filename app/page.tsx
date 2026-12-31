@@ -27,6 +27,7 @@ function HomeContent({ user }: { user: User }) {
   const [actionError, setActionError] = useState<string | null>(null);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [acceptingId, setAcceptingId] = useState<string | null>(null);
+  const [decidedBy, setDecidedBy] = useState("");
 
   const fetchHome = useCallback(async () => {
     try {
@@ -89,15 +90,22 @@ function HomeContent({ user }: { user: User }) {
   async function handleResolveCorrection(
     correctionId: string,
     accept: boolean,
-    effect?: "no_authority" | "wrong_evidence"
+    effect?: "no_authority" | "wrong_evidence",
+    whoCouldDecide?: string
   ) {
     setResolvingId(correctionId);
     setActionError(null);
     try {
-      await api.resolveCorrection(correctionId, accept, effect);
+      await api.resolveCorrection(
+        correctionId,
+        accept,
+        effect,
+        whoCouldDecide?.trim() || undefined
+      );
       const updated = await api.getHome();
       setHome(updated);
       setAcceptingId(null);
+      setDecidedBy("");
     } catch (err) {
       if (err instanceof ApiError || err instanceof Error) {
         setActionError(err.message);
@@ -599,10 +607,19 @@ function HomeContent({ user }: { user: User }) {
                         {correction.text}
                       </p>
                       {acceptingId === correction.id ? (
-                        <div className="mt-3 space-y-2 rounded-lg border border-slate-200 bg-white p-3">
+                        <div className="mt-3 space-y-2.5 rounded-lg border border-slate-200 bg-white p-3">
                           <p className="text-xs font-medium text-slate-700">
                             Choose reason for accepting:
                           </p>
+                          <input
+                            type="text"
+                            value={decidedBy}
+                            onChange={(e) => setDecidedBy(e.target.value)}
+                            placeholder="Who could decide? (optional, e.g. Finance)"
+                            disabled={busy}
+                            aria-label="Who could decide?"
+                            className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#0B4FCD] focus:outline-none focus:ring-2 focus:ring-[#0B4FCD]/20"
+                          />
                           <div className="flex flex-wrap items-center gap-2">
                             <Button
                               type="button"
@@ -612,7 +629,8 @@ function HomeContent({ user }: { user: User }) {
                                 handleResolveCorrection(
                                   correction.id,
                                   true,
-                                  "no_authority"
+                                  "no_authority",
+                                  decidedBy
                                 )
                               }
                               className="bg-[#0B4FCD] text-white hover:bg-[#0941AA]"
@@ -640,7 +658,10 @@ function HomeContent({ user }: { user: User }) {
                               size="sm"
                               variant="ghost"
                               disabled={busy}
-                              onClick={() => setAcceptingId(null)}
+                              onClick={() => {
+                                setAcceptingId(null);
+                                setDecidedBy("");
+                              }}
                               className="text-slate-600"
                             >
                               Cancel
@@ -653,7 +674,10 @@ function HomeContent({ user }: { user: User }) {
                             type="button"
                             size="sm"
                             disabled={busy}
-                            onClick={() => setAcceptingId(correction.id)}
+                            onClick={() => {
+                              setAcceptingId(correction.id);
+                              setDecidedBy("");
+                            }}
                             className="gap-1 bg-[#0B4FCD] text-white hover:bg-[#0941AA]"
                           >
                             <Check className="h-3.5 w-3.5" />

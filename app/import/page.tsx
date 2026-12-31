@@ -137,7 +137,7 @@ function ImportContent({ user }: { user: User }) {
           <Label htmlFor="csv-upload">CSV file</Label>
           <p className="text-xs text-slate-500">
             Required columns:{" "}
-            <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-700">
+            <code className="inline-block max-w-full break-all rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-700">
               employee_id,name,manager_id,role_id,location
             </code>
           </p>
