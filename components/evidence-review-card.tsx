@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { aiApi } from "@/lib/api-ai";
 import {
   AlertCircle,
   AlertTriangle,
@@ -78,6 +79,15 @@ export function EvidenceReviewCard({
   const [direction, setDirection] = useState<Evidence["direction"]>(
     evidence.direction
   );
+  const [behaviourId, setBehaviourId] = useState(evidence.behaviour_id ?? "");
+  const [behaviours, setBehaviours] = useState<{ id: string; text: string }[]>([]);
+  // The list of the Master RAG for this skill and level. It stays inside this app.
+  useEffect(() => {
+    if (!editing || !observedLevel) return;
+    let live = true;
+    aiApi.listBehaviours(competencyId.trim().toUpperCase(), observedLevel).then((l) => live && setBehaviours(l)).catch(() => live && setBehaviours([]));
+    return () => { live = false };
+  }, [editing, competencyId, observedLevel]);
   const [submitting, setSubmitting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isConflictError, setIsConflictError] = useState(false);
@@ -102,6 +112,7 @@ export function EvidenceReviewCard({
     setCompetencyId(evidence.competency_id);
     setObservedLevel(evidence.observed_level ?? "");
     setDirection(evidence.direction);
+    setBehaviourId(evidence.behaviour_id ?? "");
     setHadAuthority(evidence.had_authority);
     setHadOpportunity(evidence.had_opportunity);
     setError(null);
@@ -173,6 +184,7 @@ export function EvidenceReviewCard({
       competency_id: competencyId.trim().toUpperCase(),
       observed_level: observedLevel || null,
       direction,
+      ...(behaviours.length || !observedLevel ? { behaviour_id: observedLevel && behaviours.some((b) => b.id === behaviourId) ? behaviourId : null } : {}),
     });
   }
 
@@ -331,6 +343,19 @@ export function EvidenceReviewCard({
                 <option value="contrary">Goes against</option>
               </select>
             </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={`beh-${evidence.id}`}>Which behaviour of the standard is this about? (optional)</Label>
+            <select
+              id={`beh-${evidence.id}`}
+              value={behaviours.some((b) => b.id === behaviourId) ? behaviourId : ""}
+              onChange={(e) => setBehaviourId(e.target.value)}
+              disabled={submitting !== null || !observedLevel}
+              className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-[#0B4FCD] focus:outline-none focus:ring-2 focus:ring-[#0B4FCD]/20"
+            >
+              <option value="">Not chosen</option>
+              {(observedLevel ? behaviours : []).map((b) => <option key={b.id} value={b.id}>{b.text}</option>)}
+            </select>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button

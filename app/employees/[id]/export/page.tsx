@@ -338,6 +338,11 @@ function ExportView({ user }: { user: User }) {
                     <strong>What is missing:</strong>{" "}
                     {req.remaining_difference ?? "Nothing missing."}
                   </p>
+                  {[...new Set(profile.evidence.filter((e) => [...req.supporting_evidence_ids, ...req.contrary_evidence_ids].includes(e.id) && e.behaviour_text).map((e) => `${e.direction === "supporting" ? "Shows" : "Goes against"}: ${e.behaviour_text}`))].map((text) => (
+                    <p key={text} className="text-sm text-slate-700">
+                      <strong>Behaviour in the standard.</strong> {text}
+                    </p>
+                  ))}
                 </div>
               ))}
             </div>

@@ -1,7 +1,7 @@
 // Everything the API routes need from the AI side. No web framework code here.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ApiError } from "../types";
-import type { Action, Audience, CompanyRule, CompanyRuleInput, Evidence, EvidenceResponse, Job, KnowledgeRelease, ManualEvidence, Profile, Report, ReviewInput, Role, UserRole } from "../types";
+import type { Coverage, Action, Audience, CompanyRule, CompanyRuleInput, Evidence, EvidenceResponse, Job, KnowledgeRelease, ManualEvidence, Profile, Report, ReviewInput, Role, UserRole } from "../types";
 import { chooseQuestions, locate, suggestSameEvent } from "./checks";
 import { companyConfig, ruleProblem } from "./company-rules";
 import { ENABLED_PATTERNS } from "./config";
@@ -201,10 +201,16 @@ async function recalculateAll(admin: SupabaseClient, t: string, employeeId: stri
   const roles = ok<Row[]>(await admin.from("snapshots").select("target_role_id").eq("tenant_id", t).eq("employee_id", employeeId));
   for (const id of new Set(roles.map(r => r.target_role_id as string))) await recalculate(admin, t, employeeId, id, reason, decidedBy);
 }
+/** True if the action still has the exact words of an earlier knowledge release, so nobody edited it and the new release may replace it. */
+async function planFromOldRelease(admin: SupabaseClient, old: Row, before: Profile, now: Profile): Promise<boolean> {
+  if (before.knowledge_release_id === now.knowledge_release_id) return false;
+  const rows = ok<Row[]>(await admin.from("knowledge_records").select("data").eq("release_id", before.knowledge_release_id).eq("kind", "Development").limit(1000));
+  return rows.some(r => `${r.data.assignment}.` === old.text);
+}
 /** Keeps the current action, including people's edits, until the main open point changes. */
 async function planAction(admin: SupabaseClient, t: string, emp: Row, roleId: string, before: Profile | null, now: Profile, know: Knowledge, decidedBy?: string): Promise<Action | null> {
   const old = ok<Row | null>(await admin.from("actions").select("*").eq("tenant_id", t).eq("employee_id", emp.id).eq("target_role_id", roleId).maybeSingle());
-  if (old && before && blocker(before) === blocker(now)) return toAction(old);
+  if (old && before && blocker(before) === blocker(now) && !(await planFromOldRelease(admin, old, before, now))) return toAction(old);
   const r = ["shortfall", "disputed", "no_opportunity", "insufficient_evidence"].map(s => now.requirements.find(x => x.status === s)).find(Boolean); if (!r) return old ? toAction(old) : null;
   const boss = emp.manager_id ? ok<Row | null>(await admin.from("employees").select("name").eq("tenant_id", t).eq("id", emp.manager_id).maybeSingle())?.name : null, manager = boss ?? "HR";
   const dev = know.development.get(`${r.competency_id}-${r.expected_level}`); // the approved library comes first (FR-26)
@@ -226,6 +232,13 @@ async function present(c: AiContext, rows: Row[], employeeId: string, roleId: st
       employee_interest: isSelf || interest?.shared ? interest?.interest ?? null : null, interest_shared: interest?.shared ?? false, patterns: c.user.role === "employee" ? [] : p.patterns, next_action: i === 0 && action ? toAction(action) : p.next_action, ...(notes === undefined ? {} : { panel_notes: notes }) };
   });
 }
+const withBehaviour = (list: Evidence[], know: Knowledge): Evidence[] => list.map(e => ({ ...e, behaviour_text: e.behaviour_id ? know.behaviours.get(e.behaviour_id)?.observable ?? null : null }));
+/** HR applies the active knowledge release to a saved result (FR-12). It adds a version only if the release or the answer changed. */
+export async function recheck(c: AiContext, employeeId: string, roleId: string): Promise<Profile> {
+  need(c, "hr"); await person(c, employeeId); const t = c.user.tenant_id;
+  if (await latestRow(c.admin, t, employeeId, roleId)) { await recalculate(c.admin, t, employeeId, roleId, "Checked again with the current knowledge"); await log(c, "recheck", `${employeeId}: ${roleId}`) }
+  return getProfile(c, employeeId, roleId);
+}
 export async function getProfile(c: AiContext, employeeId: string, roleId: string): Promise<Profile> {
   const emp = await person(c, employeeId), t = c.user.tenant_id, target = await loadRole(c.admin, t, roleId), approved = target.status === "approved"; let row = await latestRow(c.admin, t, employeeId, roleId);
   const isNext = ok<Row | null>(await c.admin.from("roles").select("next_role_id").eq("tenant_id", t).eq("id", emp.role_id).maybeSingle())?.next_role_id === roleId, exploring = !row && c.user.employee_id === employeeId && !isNext && roleId !== emp.role_id; // looking at other roles leaves no trace (HC-01)
@@ -233,10 +246,14 @@ export async function getProfile(c: AiContext, employeeId: string, roleId: strin
     const any = ok<Row[]>(await c.admin.from("evidence").select("id").eq("tenant_id", t).eq("employee_id", employeeId).eq("review_state", "accepted").limit(1));
     if (row || any.length) row = await recalculate(c.admin, t, employeeId, roleId, "Role requirements changed");
   }
-  if (!row) { const p = await compute(c.admin, t, emp, roleId, null, null); row = { id: `empty_${employeeId}_${roleId}`, version: 0, created_at: p.created_at, result: p }; const { panel_notes: _p, ...rest } = p; return { ...rest, snapshot_id: row.id, version: 0, patterns: c.user.role === "employee" ? [] : p.patterns, ...(c.user.role === "hr" ? { panel_notes: null } : {}) } }
+  if (!row) { const p = await compute(c.admin, t, emp, roleId, null, null); row = { id: `empty_${employeeId}_${roleId}`, version: 0, created_at: p.created_at, result: p }; const { panel_notes: _p, ...rest } = p, know = await activeKnowledge(c.admin), own = c.user.employee_id === employeeId;
+    const wish = ok<Row | null>(await c.admin.from("interests").select("interest, shared").eq("tenant_id", t).eq("employee_id", employeeId).eq("target_role_id", roleId).maybeSingle());
+    const open = ["shortfall", "no_opportunity", "insufficient_evidence"].map(s => p.requirements.find(r => r.status === s)).find(Boolean), dev = open && know.development.get(`${open.competency_id}-${open.expected_level}`); // shown, never saved (HC-01)
+    return { ...rest, employee_interest: own || wish?.shared ? wish?.interest ?? null : null, interest_shared: wish?.shared ?? false, evidence: withBehaviour(p.evidence, know), suggested_action: approved && open && dev ? `${open.title}: ${dev.assignment}.` : null, snapshot_id: row.id, version: 0, patterns: c.user.role === "employee" ? [] : p.patterns, ...(c.user.role === "hr" ? { panel_notes: null } : {}) } }
   const [p] = await present(c, [row], employeeId, roleId), unread = await unreadNotes(c.admin, t, employeeId);
   // A confident answer must not hide a note that nobody has read (AR-14). The saved version stays as it is.
   if (approved && unread.length && p.readiness) p.readiness = { ...p.readiness, status: "cannot_determine", main_reason: unread.some(x => x.failed) ? "Incomplete coverage: a submitted note could not be read. Retry it, or record its evidence by hand." : "Incomplete coverage: a new note is still being read.", what_would_change_this: "Finish reading every submitted note." };
+  p.evidence = withBehaviour(p.evidence, await activeKnowledge(c.admin));
   return approved ? p : { ...p, target_role: { id: target.id, version: target.version, title: target.title, level: target.level }, target_role_approved: false, readiness: null };
 }
 export async function getSnapshots(c: AiContext, employeeId: string, roleId: string): Promise<Profile[]> {
@@ -259,6 +276,7 @@ export async function resolveCorrection(c: AiContext, correctionId: string, acce
 export async function listReleases(c: AiContext): Promise<KnowledgeRelease[]> { need(c, "admin"); return ok(await c.admin.from("knowledge_releases").select("id, status, imported, rejected, errors, loaded_at, production_enabled, report").order("loaded_at", { ascending: false })) }
 export async function activateRelease(c: AiContext, id: string) {
   need(c, "admin"); const r = ok<Row | null>(await c.admin.from("knowledge_releases").select("rejected").eq("id", id).maybeSingle()) ?? fail(404, "Release not found"); if (r.rejected) fail(400, "Fix rejected records first");
+  if (!ok<Row[]>(await c.admin.from("knowledge_records").select("id").eq("release_id", id).eq("kind", "Diagnosis").limit(1)).length) fail(400, `Release ${id} is not a Master RAG, so it cannot be used. Nothing was changed.`);
   ok(await c.admin.rpc("activate_release", { rid: id })); await log(c, "activate_release", id); return listReleases(c);
 }
 export async function rollbackRelease(c: AiContext) {
@@ -271,6 +289,15 @@ export async function uploadRelease(c: AiContext, master: string, manifest: stri
   if (!r.release) fail(400, r.errors[0]); await log(c, "upload_release", r.release); return listReleases(c);
 }
 export async function listCompetencies(c: AiContext): Promise<{ id: string; title: string }[]> { need(c, "hr", "manager"); return [...(await activeKnowledge(c.admin)).competencies].map(([id, x]) => ({ id, title: x.title })) }
+
+/** The behaviours of one skill at one level, so a reviewer can say exactly which one the evidence shows. Nothing goes to the AI company. */
+export async function listBehaviours(c: AiContext, competencyId: string, level: string): Promise<{ id: string; text: string }[]> { need(c, "hr", "manager"); return ((await activeKnowledge(c.admin)).behavioursOf.get(`${competencyId}-${level}`) ?? []).map(b => ({ id: b.id, text: b.observable })) }
+/** What the active release contains and what this version of the app really uses. */
+export async function getCoverage(c: AiContext): Promise<Coverage> {
+  need(c, "admin"); const know = await activeKnowledge(c.admin), rel = know.config.release_id, rows = ok<Row[]>(await c.admin.from("knowledge_records").select("id, data").eq("release_id", rel).eq("kind", "Functional skills").order("id")), libraries = new Map<string, string[]>();
+  for (const r of rows) libraries.set(r.data.function, [...(libraries.get(r.data.function) ?? []), r.data.skill]);
+  return { release: rel, competencies: know.competencies.size, anchors: know.anchors.size, behaviours: know.behaviours.size, libraries: [...libraries].map(([name, skills]) => ({ name, skills })), patterns_running: know.patterns.filter(p => ENABLED_PATTERNS.includes(p.pattern_id)).map(p => ({ id: p.pattern_id, title: p.title })), patterns_waiting: know.patterns.filter(p => !ENABLED_PATTERNS.includes(p.pattern_id)).map(p => ({ id: p.pattern_id, title: p.title })) };
+}
 
 // ---------- Company rules ----------
 export async function listCompanyRules(c: AiContext): Promise<CompanyRule[]> { need(c, "hr"); return ok(await c.db.from("company_rules").select(RULE).order("created_at", { ascending: false })) }

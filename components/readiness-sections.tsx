@@ -271,6 +271,11 @@ export function RequirementRow({
                     </blockquote>
 
                     <p className="mt-2 text-xs text-slate-600">{ev.rationale}</p>
+                    {ev.behaviour_text && (
+                      <p className="mt-1 text-xs text-slate-600">
+                        <strong>Behaviour in the standard:</strong> {ev.behaviour_text}
+                      </p>
+                    )}
 
                     {(ev.had_authority === false ||
                       ev.had_opportunity === false) && (
@@ -291,11 +296,12 @@ export function RequirementRow({
 }
 
 interface NextActionCardProps {
+  suggestion?: string | null;
   action: Action | null;
   onSaveAction: (updated: Action) => Promise<void>;
 }
 
-export function NextActionCard({ action, onSaveAction }: NextActionCardProps) {
+export function NextActionCard({ suggestion, action, onSaveAction }: NextActionCardProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Action | null>(null);
   const [saving, setSaving] = useState(false);
@@ -346,7 +352,9 @@ export function NextActionCard({ action, onSaveAction }: NextActionCardProps) {
 
       {!action ? (
         <p className="mt-2 text-sm text-slate-500">
-          No next action has been created for this role yet.
+          {suggestion
+            ? `A first step to try: ${suggestion} This is only a suggestion. It is not saved and nobody else sees it.`
+            : "No next action has been created for this role yet."}
         </p>
       ) : editing && draft ? (
         <form onSubmit={handleSave} className="mt-4 space-y-4">

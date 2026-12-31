@@ -23,6 +23,7 @@ import {
   VersionHistorySection,
 } from "@/components/readiness-sections";
 import { ConditionsBox } from "@/components/company-rules";
+import { RecheckBox, SeparateFacts, ShareInterest } from "@/components/role-extras";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -305,14 +306,14 @@ function ReadinessView({ user }: { user: User }) {
             </div>
             <Link
               href={`/employees/${employeeId}/export?role=${selectedRoleId}`}
-              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="inline-flex h-10 shrink-0 items-center whitespace-nowrap justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               <Printer className="h-4 w-4" />
               <span>Export PDF</span>
             </Link>
             <Link
               href={`/employees/${employeeId}/report?role=${selectedRoleId}`}
-              className="inline-flex h-10 items-center justify-center rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="inline-flex h-10 shrink-0 items-center whitespace-nowrap justify-center rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               Open report
             </Link>
@@ -355,21 +356,8 @@ function ReadinessView({ user }: { user: User }) {
                   </Button>
                 );
               })}
-              <label className="flex items-center gap-2 text-sm text-slate-600">
-                <input
-                  type="checkbox"
-                  checked={profile.interest_shared ?? false}
-                  disabled={interestSaving || !profile.employee_interest}
-                  onChange={(e) =>
-                    handleInterestChange(
-                      profile.employee_interest,
-                      e.target.checked
-                    )
-                  }
-                />
-                Share this with my manager and HR
-              </label>
             </div>
+            <ShareInterest profile={profile} busy={interestSaving} onShare={handleInterestChange} />
           </div>
         )}
       </section>
@@ -418,7 +406,9 @@ function ReadinessView({ user }: { user: User }) {
               <p className="mt-1 text-sm text-slate-700">
                 {profile.next_action
                   ? profile.next_action.text
-                  : "No next action set yet."}
+                  : profile.suggested_action
+                    ? `A first step to try: ${profile.suggested_action}`
+                    : "No next action set yet."}
               </p>
             </div>
           </div>
@@ -433,6 +423,8 @@ function ReadinessView({ user }: { user: User }) {
           onSaved={() => void loadRoleData(selectedRoleId, false)}
         />
       )}
+
+      <SeparateFacts profile={profile} user={user} />
 
       {/* 3. What the person already does at this level */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
@@ -521,6 +513,7 @@ function ReadinessView({ user }: { user: User }) {
 
       {/* 6. Next action with Edit button */}
       <NextActionCard
+        suggestion={profile.suggested_action}
         action={profile.next_action}
         onSaveAction={handleSaveAction}
       />
@@ -539,6 +532,10 @@ function ReadinessView({ user }: { user: User }) {
 
       {/* 8. Version history (v1 and v2 side by side) */}
       <VersionHistorySection snapshots={snapshots} />
+
+      {user.role === "hr" && profile.version > 0 && (
+        <RecheckBox key={`${selectedRoleId}-recheck`} profile={profile} onDone={() => void loadRoleData(selectedRoleId, false)} />
+      )}
 
       {/* Extra HR controls */}
       <HrDecisionControls

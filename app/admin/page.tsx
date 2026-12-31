@@ -7,6 +7,7 @@ import {
   AlertCircle,
   ArrowLeft,
   BookOpen,
+  ListChecks,
   History,
   RefreshCw,
   RotateCcw,
@@ -16,12 +17,13 @@ import { api } from "@/lib/api";
 import { ApiError } from "@/lib/types";
 import type { AiUsage, AuditEvent, KnowledgeRelease, User } from "@/lib/types";
 import { AuthGuard } from "@/components/auth-guard";
+import { MvpCoverage } from "@/components/mvp-coverage";
 import { KnowledgeUpload } from "@/components/knowledge-upload";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 
-type AdminTab = "knowledge" | "ai_usage" | "audit";
+type AdminTab = "knowledge" | "coverage" | "ai_usage" | "audit";
 
 function formatLocalDateTime(iso: string, withSeconds = false): string {
   const d = new Date(iso);
@@ -42,6 +44,7 @@ const TABS: {
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
   { id: "knowledge", label: "Knowledge", icon: BookOpen },
+  { id: "coverage", label: "What is included", icon: ListChecks },
   { id: "ai_usage", label: "AI usage", icon: Activity },
   { id: "audit", label: "Audit log", icon: History },
 ];
@@ -370,6 +373,8 @@ function AdminContent({ user }: { user: User }) {
         </section>
       )}
 
+      {activeTab === "coverage" && <MvpCoverage />}
+
       {activeTab === "ai_usage" && (
         <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
           <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
@@ -377,7 +382,8 @@ function AdminContent({ user }: { user: User }) {
               AI usage
             </h2>
             <span className="text-xs font-medium text-slate-500">
-              {aiUsage.length} {aiUsage.length === 1 ? "record" : "records"}
+              {aiUsage.length} {aiUsage.length === 1 ? "record" : "records"},
+              total ${aiUsage.reduce((sum, r) => sum + r.cost_usd, 0).toFixed(4)}
             </span>
           </div>
 

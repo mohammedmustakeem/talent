@@ -9,6 +9,7 @@
     "lint": "eslint",
     "seed": "tsx --env-file=.env.local scripts/seed.ts",
     "knowledge": "tsx --env-file=.env.local scripts/import-knowledge.ts",
+    "demo-release": "tsx scripts/demo-release.ts",
     "test": "tsx --test tests/ai.test.ts",
     "try-ai": "tsx --env-file=.env.local scripts/try-ai.ts",
     "mvp-scope": "tsx scripts/mvp-scope.ts"

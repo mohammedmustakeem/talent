@@ -47,7 +47,8 @@ export interface Profile {
   employee: { id: string; name: string }; current_role: RoleRef; target_role: RoleRef; target_role_approved: boolean;
   // null when the target role is not approved: show "Provisional role, no answer yet"
   readiness: null | { status: ReadinessStatus; critical_met: number; critical_total: number; prerequisites_met: number; prerequisites_total: number; main_reason: string; already_demonstrated: string[]; what_would_change_this: string };
-  requirements: Requirement[]; evidence: Evidence[]; patterns: Pattern[]; employee_interest: Interest; interest_shared?: boolean; next_action: Action | null;
+  requirements: Requirement[]; evidence: Evidence[]; patterns: Pattern[]; employee_interest: Interest; interest_shared?: boolean; next_action: Action | null; suggested_action?: string | null; // a first step for a role the person only explores; never saved
+ 
   panel_notes?: string | null; // present for HR only
 }
 export type CompanyRuleType = "min_events" | "min_behaviours" | "min_quality" | "needs_outcome" | "manual" | "setting";
@@ -62,6 +63,7 @@ export interface Report {
 export interface Correction { id: string; employee_id: string; competency_id: string; text: string; status: "open" | "accepted" | "rejected"; created_at: string }
 export interface DecisionInput { employee_id: string; snapshot_id: string; expected_version: number; decision: "approve" | "revise" | "reject" | "defer"; reason: string }
 export interface KnowledgeRelease { id: string; status: "staged" | "active" | "previous"; imported: number; rejected: number; errors: string[]; loaded_at: string; production_enabled?: boolean; report?: { table: string; received: number; accepted: number; quarantined: number; rejected: number }[] | null }
+export interface Coverage { release: string; competencies: number; anchors: number; behaviours: number; libraries: { name: string; skills: string[] }[]; patterns_running: { id: string; title: string }[]; patterns_waiting: { id: string; title: string }[] }
 export interface AiUsage { id: string; at: string; task: string; model: string; input_tokens: number; output_tokens: number; cost_usd: number; latency_ms: number; ok: boolean }
 export interface AuditEvent { id: string; at: string; actor: string; action: string; target: string }
 export interface Home { people: Employee[]; notes_to_review: Conversation[]; roles_to_approve: { id: string; title: string }[]; open_corrections: Correction[]; my_notes: Conversation[] }
